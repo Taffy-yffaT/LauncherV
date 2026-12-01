@@ -8,16 +8,23 @@ namespace LauncherVI;
 
 public sealed partial class MainWindow
 {
-    private static readonly (string Id, string Glyph)[] SettingsRailPages =
+    // The rail is grouped so thirteen icons do not read as one undifferentiated
+    // column. Group names match the source launcher's sidebar headings.
+    private static readonly (string Id, string Glyph, string Group)[] SettingsRailPages =
     [
-        ("general", "\uE713"),
-        ("account", "\uE77B"),
-        ("connection", "\uE839"),
-        ("repositorySection", "\uE8B7"),
-        ("savesSection", "\uE74E"),
-        ("personalization", "\uE790"),
-        ("updates", "\uE895"),
-        ("about", "\uE946")
+        ("general", "\uE713", ""),
+        ("account", "\uE77B", ""),
+        ("connection", "\uE839", ""),
+        ("repositorySection", "\uE8B7", "settingsGroupGame"),
+        ("gameDirectory", "\uE8B7", "settingsGroupGame"),
+        ("launchParams", "\uE9D9", "settingsGroupGame"),
+        ("savesSection", "\uE74E", "settingsGroupGame"),
+        ("precompile", "\uE945", "settingsGroupGame"),
+        ("updates", "\uE895", "settingsGroupDeploy"),
+        ("sourceBuild", "\uE756", "settingsGroupDeploy"),
+        ("cloudSources", "\uE753", "settingsGroupDeploy"),
+        ("personalization", "\uE790", "settingsGroupLook"),
+        ("about", "\uE946", "settingsGroupLook")
     ];
 
     private Storyboard? _settingsRailStoryboard;
@@ -48,10 +55,27 @@ public sealed partial class MainWindow
         if (enabled)
         {
             var pinned = _appearance.PinnedSettingsPages.ToHashSet(StringComparer.Ordinal);
+            string lastGroup = string.Empty;
             foreach (var page in SettingsRailPages)
             {
                 if (!pinned.Contains(page.Id))
                     continue;
+
+                // A hairline separates groups; the first visible item never gets one.
+                if (page.Group.Length > 0 && lastGroup.Length > 0 && page.Group != lastGroup)
+                {
+                    SettingsRailItems.Children.Add(new Border
+                    {
+                        Width = 26,
+                        Height = 1,
+                        Margin = new Thickness(0, 5, 0, 5),
+                        Background = (Brush)PreferencesPane.Resources["LineBrush"],
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        IsHitTestVisible = false,
+                    });
+                }
+                if (page.Group.Length > 0)
+                    lastGroup = page.Group;
 
                 string label = _text.Get(page.Id);
                 var button = new Button

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
+using LauncherVI.Engine;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -34,8 +35,22 @@ public sealed partial class MainWindow
         Archive
     }
 
-    internal void ApplyDashboardCardsPalette(Brush surface, Brush line, Brush text, Brush muted,
-        Brush accent, Brush accentSoft)
+    /// <summary>Keep the repository picker sheet on the same palette as the shell.</summary>
+    private void ApplyRepositoryPickerPalette(LauncherPalette palette, bool highContrast)
+    {
+        var accent = highContrast ? palette.Text : palette.AccentStrong;
+        var accentSoft = highContrast ? palette.Surface : palette.AccentSoft;
+        var surface = new SolidColorBrush(palette.Surface);
+        var line = new SolidColorBrush(palette.Line);
+        var text = new SolidColorBrush(palette.Text);
+        var muted = new SolidColorBrush(palette.Muted);
+        var accentBrush = new SolidColorBrush(accent);
+        var accentSoftBrush = new SolidColorBrush(accentSoft);
+        RepositoryPicker.ApplyPalette(surface, line, text, muted, accentBrush, accentSoftBrush);
+        RepositoryPickerPanel.ApplyPalette(surface, line, text, muted, accentBrush, accentSoftBrush);
+    }
+
+    internal void ApplyDashboardCardsPalette(Brush surface, Brush line, Brush text, Brush muted,        Brush accent, Brush accentSoft)
     {
         _dashboardSurfaceBrush = surface;
         _dashboardLineBrush = line;
@@ -170,14 +185,15 @@ public sealed partial class MainWindow
     {
         var card = new LauncherDashboardCard
         {
-            Width = DashboardCardsPanel.ActualWidth > 0 ? DashboardCardsPanel.ActualWidth : 365,
-            Height = 128,
+            Width = DashboardCardsPanel.ActualWidth > 0 ? DashboardCardsPanel.ActualWidth : 296,
+            Height = 96,
             IsTabStop = false,
             IsHitTestVisible = true
         };
         card.PreviousRequested += DashboardTimelinePreviousRequested;
         card.NextRequested += DashboardTimelineNextRequested;
         card.ArchiveWheelRequested += DashboardArchiveWheelRequested;
+        card.OpenRequested += (sender, _) => OpenDashboardCardTarget(sender as LauncherDashboardCard);
         SetDashboardCardContent(card, kind, null, animateChange: false);
         return card;
     }
@@ -244,13 +260,13 @@ public sealed partial class MainWindow
         catch (OperationCanceledException)
         {
             if (IsCurrentDashboardRequest(options, generation, request))
-                ApplyDashboardSnapshot(null);
+                ApplyDashboardSnapshot(OfflineDashboardSnapshot());
         }
         catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException or
                                       JsonException or InvalidOperationException or NotSupportedException or UriFormatException)
         {
             if (IsCurrentDashboardRequest(options, generation, request))
-                ApplyDashboardSnapshot(null);
+                ApplyDashboardSnapshot(OfflineDashboardSnapshot());
         }
         finally
         {
@@ -359,9 +375,24 @@ public sealed partial class MainWindow
                 break;
         }
 
+        string? openUrl = kind switch
+        {
+            DashboardCardKind.Timeline => _dashboardSnapshot?.Timeline is { Count: > 0 } events
+                ? events[Math.Clamp(_dashboardTimelinePageIndex, 0, events.Count - 1)].Url
+                : null,
+            _ => null,
+        };
         bool changed = card.SetContent(title, primary, detail, glyph, stale, compactPrimary, progress,
-            pageIndicator, previousName, nextName, archiveItemCount);
+            pageIndicator, previousName, nextName, archiveItemCount, openUrl);
         return animateChange && changed;
+    }
+
+    /// <summary>A card that carries a URL opens it in the default browser.</summary>
+    private void OpenDashboardCardTarget(LauncherDashboardCard? card)
+    {
+        if (card?.Tag is not string url || url.Length == 0)
+            return;
+        LauncherPaths.OpenExternal(url);
     }
 
     private void DashboardTimelinePreviousRequested(object? sender, EventArgs args) => MoveDashboardTimeline(-1);

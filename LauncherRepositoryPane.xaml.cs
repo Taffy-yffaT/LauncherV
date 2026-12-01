@@ -1,20 +1,20 @@
+using System.IO;
+using LauncherVI.Engine;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Windows.Storage.Pickers;
+using WinRT.Interop;
 
 namespace LauncherVI;
 
 public sealed partial class LauncherRepositoryPane : UserControl
 {
-    private static readonly string[] RepositoryNames =
-    ["VIctory-NVIDIA", "VIctory-7900XTX", "AnyXboxX", "VIctory-Belobug-AMD", "DexNom/VIctory", "naixue2233/Yuk1-nvdia-gta6"];
-
     private readonly List<RepositoryRow> _rows = [];
     private readonly List<Control> _focusStops = [];
     private bool _isLocalMenuOpen;
-    private readonly DispatcherTimer _demoTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private readonly DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromMilliseconds(2600) };
     private Func<string, string> _text = FallbackText;
     private Storyboard? _sectionStoryboard;
@@ -22,9 +22,8 @@ public sealed partial class LauncherRepositoryPane : UserControl
     private bool _showSaves;
     private bool _hasSelectedSection;
     private bool _reduceMotion;
-    private bool _demoRunning;
-    private double _demoProgress;
-    private RepositoryRow? _demoRow;
+    private LauncherJob? _job;
+    private CancellationTokenSource? _cancellation;
     private string? _actionNoticeKey;
     private Brush _cardBrush = null!;
     private Brush _lineBrush = null!;
@@ -50,12 +49,11 @@ public sealed partial class LauncherRepositoryPane : UserControl
         LocalActionsPreviewUpdateButton.Click += (_, _) => ShowActionNotice("repositoryUpdatePreviewTooltip");
         _focusStops.Add(LocalActionsPreviewUpdateButton);
         _focusStops.Add(LocalActionsPreviewMoreButton);
-        BuildRepositoryRows();
         LocalActionsPreviewMenu.Opening += (_, _) => _isLocalMenuOpen = true;
         LocalActionsPreviewMenu.Closed += (_, _) => _isLocalMenuOpen = false;
         ApplyLocalization(FallbackText);
-        _demoTimer.Tick += DemoTimer_Tick;
         _noticeTimer.Tick += NoticeTimer_Tick;
+        InitSavesActions();
         ApplyPalette(_cardBrush, _lineBrush, _titleBrush, _textBrush, _mutedBrush,
             _accentBrush, _accentSoftBrush, _onAccentSoftBrush);
     }
@@ -164,7 +162,7 @@ public sealed partial class LauncherRepositoryPane : UserControl
         DemoBannerTitle.Text = Get("repositoryDemoBannerTitle");
         DemoBannerBody.Text = Get("repositoryDemoBannerBody");
         LocalRepositoryHeading.Text = Get("repositoryLocalHeading");
-        LocalRepositoryCount.Text = Get("repositoryLocalCount");
+        LocalRepositoryCount.Text = string.Format(Get("repositoryLocalCountFormat"), _rows.Count);
         LocalRepositoryEmptyTitle.Text = Get("repositoryLocalEmptyTitle");
         LocalRepositoryEmptyBody.Text = Get("repositoryLocalEmptyBody");
         LocalActionsPreviewTitle.Text = Get("repositoryLocalActionsPreviewTitle");
@@ -189,13 +187,18 @@ public sealed partial class LauncherRepositoryPane : UserControl
         SavesEmptyTitle.Text = Get("savesEmptyTitle");
         SavesEmptyBody.Text = Get("savesEmptyBody");
         SavesBrowseButton.Content = Get("savesBrowsePreviewAction");
-        SavesActionNoticeText.Text = Get("savesBrowsePreviewUnavailable");
+        SavesBackupButton.Content = Get("savesBackupAction");
+        SavesRefreshButton.Content = Get("savesRefreshAction");
+        SavesImportButton.Content = Get("savesImportAction");
+        SavesExportButton.Content = Get("savesExportAction");
+        SavesRestoreButton.Content = Get("savesRestoreAction");
+        SavesActionNoticeText.Text = string.Empty;
 
         foreach (var row in _rows)
         {
-            row.Status.Text = Get("repositoryStatusUnknown");
             ToolTipService.SetToolTip(row.InstallButton, Get("repositoryInstallTooltip"));
-            AutomationProperties.SetName(row.InstallButton, string.Format(Get("repositoryInstallActionFormat"), row.Name));
+            AutomationProperties.SetName(row.InstallButton,
+                $"{Get("repositoryInstallTooltip")} · {row.Name}");
             if (row.UpdateButton is not null)
             {
                 row.UpdateButton.Content = Get("repositoryUpdatePreviewAction");
@@ -206,8 +209,6 @@ public sealed partial class LauncherRepositoryPane : UserControl
         }
         if (_actionNoticeKey is not null)
             ActionNoticeText.Text = Get(_actionNoticeKey);
-        UpdateDemoRowText();
-        UpdateDemoProgressText();
     }
 
     internal void ApplyPalette(Brush card, Brush line, Brush title, Brush text, Brush muted,
@@ -293,39 +294,76 @@ public sealed partial class LauncherRepositoryPane : UserControl
         SetFocusBrushes(DemoCancelButton, accent, accentSoft);
     }
 
-    internal Control[] FocusStops() => _showSaves ? [SavesBrowseButton]
+    internal Control[] FocusStops() => _showSaves ? [SavesBrowseButton, SavesBackupButton, SavesRefreshButton]
         : _focusStops.Where(control => control.IsEnabled && control.Visibility == Visibility.Visible && control.IsTabStop).ToArray();
+
+    /// <summary>Re-resolve icons and rebuild the list without reopening the page.</summary>
+    internal void ReloadRepositoryRows()
+    {
+        if (!IsLoaded)
+            return;
+        BuildRepositoryRows();
+    }
 
     private void BuildRepositoryRows()
     {
-        for (var index = 0; index < RepositoryNames.Length; index++)
+        RepositoryListPanel.Children.Clear();
+        _rows.Clear();
+        _focusStops.RemoveAll(control => control is Button button && button != DemoCancelButton &&
+            !ReferenceEquals(button, LocalActionsPreviewUpdateButton) &&
+            !ReferenceEquals(button, LocalActionsPreviewMoreButton));
+
+        var catalog = LauncherRuntime.Catalog;
+        var projects = catalog.Projects()
+            .Where(project => project.Deployable || project.Installed || project.Adapter is not null)
+            .Take(24)
+            .ToList();
+        LocalRepositoryCount.Text = string.Format(Get("repositoryLocalCountFormat"), projects.Count);
+        var emptyVisibility = projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        LocalRepositoryEmptyTitle.Visibility = emptyVisibility;
+        LocalRepositoryEmptyBody.Visibility = emptyVisibility;
+
+        foreach (var project in projects)
         {
-            var row = new RepositoryRow(RepositoryNames[index], showUpdatePreview: index == 0);
-            row.InstallButton.Click += (_, _) => StartMemoryDemo(row);
-            if (row.UpdateButton is not null)
-                row.UpdateButton.Click += (_, _) => ShowActionNotice("repositoryUpdatePreviewTooltip");
+            var row = new RepositoryRow(project.Repo, showUpdatePreview: false);
+            row.NameText.Text = project.Title.Length > 0 ? project.Title : project.Repo;
+            row.Status.Text = DescribeProject(project);
+            if (project.Installed)
+            {
+                row.DemoStatus.Visibility = Visibility.Visible;
+                row.DemoStatus.Text = string.Format(Get("repositoryInstalledFormat"), project.InstalledVersion);
+            }
+            ToolTipService.SetToolTip(row.InstallButton, Get("repositoryInstallTooltip"));
+            AutomationProperties.SetName(row.InstallButton, $"{Get("repositoryInstallTooltip")} · {row.NameText.Text}");
+            var captured = project;
+            row.InstallButton.Click += (_, _) => StartInstall(captured, row);
+            if (project.Installed)
+                AddUninstallButton(row, captured);
             row.RootGrid.SizeChanged += (_, args) => ConfigureResponsiveRow(row, args.NewSize.Width);
             RepositoryListPanel.Children.Add(row.Card);
             _rows.Add(row);
-            if (row.UpdateButton is not null)
-                _focusStops.Add(row.UpdateButton);
             _focusStops.Add(row.InstallButton);
         }
     }
 
+    private string DescribeProject(CatalogProject project)
+    {
+        if (project.Installed)
+            return string.Format(Get("repositoryRowInstalled"), project.InstalledVersion);
+        var adapter = LauncherRuntime.AdapterFor(project.Repo);
+        if (adapter is null)
+            return Get("repositoryStatusUnknown");
+        if (LauncherBuild.IsBuildable(adapter) && !adapter.Deployable)
+            return Get("repositoryRowBuildOnly");
+        if (!adapter.Deployable)
+            return adapter.SkipReason.Length > 0 ? adapter.SkipReason : Get("repositoryRowUnavailable");
+        return project.Stars > 0
+            ? string.Format(Get("repositoryRowAvailable"), project.Stars)
+            : Get("repositoryRowAvailableNoStars");
+    }
+
     private void LocalPreviewAction_Click(object sender, RoutedEventArgs args) =>
         ShowActionNotice("repositoryActionUnavailable");
-
-    private void SavesBrowseButton_Click(object sender, RoutedEventArgs args)
-    {
-        SavesActionNoticeText.Visibility = Visibility.Visible;
-        if (_reduceMotion)
-        {
-            SavesActionNoticeText.Opacity = 1;
-            return;
-        }
-        AnimatePair(SavesActionNoticeText, SavesActionNoticeMotion, 0, 1, 5, 0, 0, 190);
-    }
 
     private static void ConfigureResponsiveRow(RepositoryRow row, double width)
     {
@@ -337,111 +375,299 @@ public sealed partial class LauncherRepositoryPane : UserControl
         Grid.SetColumnSpan(row.Main, narrow ? 2 : 1);
     }
 
-    private void StartMemoryDemo(RepositoryRow row)
+    /// <summary>Deploy a repository for real: fetch the release, extract, switch, record.</summary>
+    private async void StartInstall(CatalogProject project, RepositoryRow row)
     {
-        _demoTimer.Stop();
-        _demoRunning = false;
-        ResetDemoRow();
-        _demoRow = row;
-        _demoProgress = 0;
-        _demoRunning = true;
+        if (_job is not null)
+            return;
+
+        var adapter = LauncherRuntime.AdapterFor(project.Repo);
+        if (adapter is null)
+        {
+            ShowActionNotice("repositoryActionUnavailable");
+            return;
+        }
+
+        var settings = LauncherRuntime.Settings;
+        settings.Ui.SelectedRepo = project.Repo;
+        LauncherRuntime.Save();
+
+        _cancellation = new CancellationTokenSource();
+        _job = LauncherRuntime.Jobs.Start("deploy", project.Repo, project.Repo);
         DemoProgressCard.Visibility = Visibility.Visible;
-        DemoProgressCard.Opacity = 0;
-        DemoProgressMotion.Y = 7;
+        DemoProgressCard.Opacity = 1;
+        DemoProgressMotion.Y = 0;
+        DemoProgressBar.Value = 0;
+        DemoProgressPercent.Text = "0%";
+        DemoProgressStep.Text = Get("repositoryDemoStepPreparing");
         DemoCancelButton.Visibility = Visibility.Visible;
         DemoCancelButton.IsEnabled = true;
         row.DemoStatus.Visibility = Visibility.Visible;
         row.DemoBar.Visibility = Visibility.Visible;
-        row.DemoStatus.Text = string.Format(Get("repositoryDemoRowProgressFormat"), 0);
         row.DemoBar.Value = 0;
-        UpdateDemoProgressText();
-        if (!_reduceMotion)
-            AnimatePair(DemoProgressCard, DemoProgressMotion, 0, 1, 7, 0, 0, 230);
-        else
+        row.DemoStatus.Text = Get("repositoryDemoStepPreparing");
+        row.InstallButton.IsEnabled = false;
+
+        var job = _job;
+        var currentRow = row;
+        job.Changed += changed => DispatcherQueue.TryEnqueue(() =>
         {
-            DemoProgressCard.Opacity = 1;
-            DemoProgressMotion.Y = 0;
+            if (!ReferenceEquals(_job, changed))
+                return;
+            var progress = changed.Snapshot().Progress;
+            double percent = Math.Clamp(progress.Percent, 0, 100);
+            string step = progress.Detail.Length > 0 ? progress.Detail : progress.Phase;
+            DemoProgressBar.Value = percent;
+            DemoProgressPercent.Text = $"{(int)percent}%";
+            DemoProgressStep.Text = step.Length > 0 ? step : Get("repositoryDemoStepPreparing");
+            AutomationProperties.SetName(DemoProgressBar, string.Format(Get("repositoryDemoProgressAutomationFormat"), (int)percent));
+            currentRow.DemoBar.Value = percent;
+            currentRow.DemoStatus.Text = step.Length > 0 ? $"{percent:0}% · {step}" : Get("repositoryDemoStepPreparing");
+        });
+
+        try
+        {
+            var outcome = await LauncherDeploy.DeployAsync(job, adapter, LauncherRuntime.Catalog, true, _cancellation.Token)
+                .ConfigureAwait(true);
+            if (!ReferenceEquals(_job, job))
+                return;
+
+            if (outcome.Ok && outcome.Port is { } port)
+            {
+                job.SetProgress(100, "完成", port.PortDir);
+                DemoProgressStep.Text = string.Format(Get("repositoryDeployDone"), port.Version);
+                currentRow.DemoStatus.Text = string.Format(Get("repositoryInstalledFormat"), port.Version);
+                currentRow.InstallIcon.Glyph = "\uE73E";
+            }
+            else
+            {
+                DemoProgressStep.Text = outcome.Skipped
+                    ? string.Format(Get("repositoryDeploySkipped"), outcome.Error ?? string.Empty)
+                    : string.Format(Get("repositoryDeployFailed"), outcome.Error ?? string.Empty);
+                currentRow.DemoStatus.Text = DemoProgressStep.Text;
+            }
         }
-        _demoTimer.Start();
-    }
-
-    private void ResetDemoRow()
-    {
-        if (_demoRow is null)
-            return;
-
-        _demoRow.DemoStatus.Visibility = Visibility.Collapsed;
-        _demoRow.DemoStatus.Opacity = 1;
-        _demoRow.DemoStatus.Text = string.Empty;
-        _demoRow.DemoBar.Visibility = Visibility.Collapsed;
-        _demoRow.DemoBar.Opacity = 1;
-        _demoRow.DemoBar.Value = 0;
-        _demoRow = null;
-    }
-
-    private void DemoTimer_Tick(object? sender, object args)
-    {
-        if (!_demoRunning || _demoRow is null)
-            return;
-        _demoProgress = Math.Min(100, _demoProgress + 1.6);
-        _demoRow.DemoBar.Value = _demoProgress;
-        UpdateDemoRowText();
-        UpdateDemoProgressText();
-        if (_demoProgress < 100)
-            return;
-
-        _demoTimer.Stop();
-        _demoRunning = false;
-        HideDemoCancelButtonAndRestoreFocus();
-        _demoRow.DemoStatus.Text = Get("repositoryDemoStepComplete");
-        DemoProgressStep.Text = Get("repositoryDemoStepComplete");
+        catch (OperationCanceledException)
+        {
+            if (ReferenceEquals(_job, job))
+            {
+                DemoProgressStep.Text = Get("repositoryDemoStepStopped");
+                currentRow.DemoStatus.Text = Get("repositoryDemoStepStopped");
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException
+                                          or HttpRequestException or InvalidDataException)
+        {
+            if (ReferenceEquals(_job, job))
+            {
+                DemoProgressStep.Text = string.Format(Get("repositoryDeployFailed"), error.Message);
+                currentRow.DemoStatus.Text = DemoProgressStep.Text;
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_job, job))
+            {
+                job.Finish();
+                _job = null;
+                _cancellation?.Dispose();
+                _cancellation = null;
+                DemoCancelButton.Visibility = Visibility.Collapsed;
+                currentRow.InstallButton.IsEnabled = true;
+                BuildRepositoryRows();
+                ShowActionNotice("repositoryDeployRecorded");
+            }
+        }
     }
 
     private void DemoCancelButton_Click(object sender, RoutedEventArgs args)
     {
-        if (!_demoRunning)
+        if (_job is null)
             return;
-        _demoTimer.Stop();
-        _demoRunning = false;
-        HideDemoCancelButtonAndRestoreFocus();
-        if (_demoRow is not null)
-            _demoRow.DemoStatus.Text = Get("repositoryDemoStepStopped");
+        _job.Cancel();
+        _cancellation?.Cancel();
         DemoProgressStep.Text = Get("repositoryDemoStepStopped");
     }
 
-    private void HideDemoCancelButtonAndRestoreFocus()
+    private void SavesBrowseButton_Click(object sender, RoutedEventArgs args)
     {
-        bool restoreFocus = DemoCancelButton.FocusState != FocusState.Unfocused;
-        DemoCancelButton.Visibility = Visibility.Collapsed;
-        if (restoreFocus && _demoRow is not null)
-            _demoRow.InstallButton.Focus(FocusState.Programmatic);
+        _ = PickSavesFolderAsync();
     }
 
-    private void UpdateDemoRowText()
+    private async Task PickSavesFolderAsync()
     {
-        if (_demoRow is null)
+        try
+        {
+            var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.ComputerFolder };
+            picker.FileTypeFilter.Add("*");
+            if (App.MainWindowHandle() is { } handle && handle != IntPtr.Zero)
+                InitializeWithWindow.Initialize(picker, handle);
+            var folder = await picker.PickSingleFolderAsync();
+            if (folder is null)
+                return;
+            LauncherRuntime.Settings.Saves.Dir = folder.Path;
+            LauncherRuntime.Save();
+            RefreshSaves();
+            ShowSavesNotice("savesBrowseDone");
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException
+                                          or UnauthorizedAccessException)
+        {
+            ShowSavesNoticeText(error.Message);
+        }
+    }
+
+    private void SavesBackup_Click(object sender, RoutedEventArgs args)
+    {
+        var settings = LauncherRuntime.Settings;
+        try
+        {
+            var result = LauncherSaves.Backup(settings);
+            if (result.Ok)
+            {
+                LauncherSaves.PruneBackups(LauncherSaves.BackupDirOf(settings), settings.Saves.KeepBackups);
+                RefreshSaves();
+                ShowSavesNotice("savesBackupDone");
+            }
+            else
+            {
+                ShowSavesNoticeText(result.Error ?? string.Empty);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            ShowSavesNoticeText(error.Message);
+        }
+    }
+
+    private void SavesRefresh_Click(object sender, RoutedEventArgs args) => RefreshSaves();
+
+    /// <summary>Rebuild the saves section from the real save roots and slots.</summary>
+    internal void RefreshSaves()
+    {
+        SavesSlotsPanel.Children.Clear();
+        var settings = LauncherRuntime.Settings;
+        var roots = LauncherSaves.DiscoverRoots();
+        var slots = new List<(SaveRoot Root, SaveSlot Slot)>();
+        foreach (var root in roots)
+        {
+            try
+            {
+                foreach (var slot in LauncherSaves.ListSlots(root.SavesDir))
+                    slots.Add((root, slot));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+        }
+
+        SavesEmptyCard.Visibility = slots.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SavesEmptyTitle.Text = roots.Count == 0 ? Get("savesUnavailableTitle") : Get("savesEmptyTitle");
+        SavesEmptyBody.Text = roots.Count == 0 ? Get("savesUnavailableBody") : Get("savesEmptyBody");
+
+        foreach (var (root, slot) in slots.Take(30))
+        {
+            var card = new Border
+            {
+                Padding = new Thickness(13, 11, 13, 11),
+                BorderThickness = new Thickness(1),
+                BorderBrush = _lineBrush,
+                Background = _cardBrush,
+                CornerRadius = new CornerRadius(7),
+            };
+            var grid = new Grid { ColumnSpacing = 10 };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var stack = new StackPanel { Spacing = 3 };
+            stack.Children.Add(new TextBlock
+            {
+                Text = slot.Title.Length > 0 ? slot.Title : slot.Id,
+                FontSize = 12,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = _textBrush,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = $"{root.Label} · {slot.ModifiedLabel} · {slot.SizeLabel}",
+                FontSize = 11,
+                Foreground = _mutedBrush,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            grid.Children.Add(stack);
+
+            var open = new Button
+            {
+                Content = Get("savesRevealAction"),
+                MinHeight = 30,
+                Padding = new Thickness(10, 3, 10, 3),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(5),
+                Background = _accentSoftBrush,
+                Foreground = _onAccentSoftBrush,
+            };
+            string dir = slot.Dir;
+            open.Click += (_, _) => LauncherPaths.RevealInExplorer(dir);
+
+            var actions = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            bool isActive = string.Equals(ActiveSlotForCurrentRepo(), slot.Id, StringComparison.OrdinalIgnoreCase);
+            var mark = new Button
+            {
+                Content = Get(isActive ? "savesActiveAction" : "savesSetActiveAction"),
+                MinHeight = 30,
+                Padding = new Thickness(10, 3, 10, 3),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(5),
+                Background = _accentSoftBrush,
+                Foreground = _onAccentSoftBrush,
+                IsEnabled = !isActive,
+            };
+            string slotId = slot.Id;
+            mark.Click += (_, _) => MarkActiveSlot(slotId);
+            AutomationProperties.SetName(mark, $"{Get("savesSetActiveAction")} · {slot.Title}");
+
+            var remove = new Button
+            {
+                Content = Get("savesDeleteAction"),
+                MinHeight = 30,
+                Padding = new Thickness(10, 3, 10, 3),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(5),
+                Background = _lineBrush,
+                Foreground = _mutedBrush,
+            };
+            remove.Click += (_, _) => _ = DeleteSlotAsync(slotId);
+            AutomationProperties.SetName(remove, $"{Get("savesDeleteAction")} · {slot.Title}");
+
+            actions.Children.Add(open);
+            actions.Children.Add(mark);
+            actions.Children.Add(remove);
+            Grid.SetColumn(actions, 1);
+            grid.Children.Add(actions);
+            card.Child = grid;
+            SavesSlotsPanel.Children.Add(card);
+        }
+    }
+
+    private void ShowSavesNotice(string key) => ShowSavesNoticeText(Get(key));
+
+    private void ShowSavesNoticeText(string message)
+    {
+        SavesActionNoticeText.Text = message;
+        SavesActionNoticeText.Visibility = Visibility.Visible;
+        if (_reduceMotion)
+        {
+            SavesActionNoticeText.Opacity = 1;
             return;
-        _demoRow.DemoStatus.Text = _demoRunning
-            ? string.Format(Get("repositoryDemoRowProgressFormat"), (int)_demoProgress)
-            : Get(_demoProgress >= 100 ? "repositoryDemoStepComplete" : "repositoryDemoStepStopped");
+        }
+        AnimatePair(SavesActionNoticeText, SavesActionNoticeMotion, 0, 1, 5, 0, 0, 190);
     }
-
-    private void UpdateDemoProgressText()
-    {
-        if (DemoProgressCard.Visibility == Visibility.Collapsed)
-            return;
-        DemoProgressPercent.Text = $"{(int)_demoProgress}%";
-        DemoProgressBar.Value = _demoProgress;
-        DemoProgressStep.Text = Get(DemoStepKey());
-        AutomationProperties.SetName(DemoProgressBar,
-            string.Format(Get("repositoryDemoProgressAutomationFormat"), (int)_demoProgress));
-    }
-
-    private string DemoStepKey() => !_demoRunning
-        ? _demoProgress >= 100 ? "repositoryDemoStepComplete" : "repositoryDemoStepStopped"
-        : _demoProgress < 12 ? "repositoryDemoStepPreparing"
-        : _demoProgress < 64 ? "repositoryDemoStepDownloading"
-        : "repositoryDemoStepInstalling";
 
     private void ShowActionNotice(string key)
     {
@@ -493,13 +719,13 @@ public sealed partial class LauncherRepositoryPane : UserControl
     {
         if (!_hasSelectedSection)
             ShowSection(false, _reduceMotion);
-        else if (_demoRunning)
-            _demoTimer.Start();
+        BuildRepositoryRows();
+        if (_showSaves)
+            RefreshSaves();
     }
 
     private void Pane_Unloaded(object sender, RoutedEventArgs args)
     {
-        _demoTimer.Stop();
         _noticeTimer.Stop();
     }
 
@@ -545,44 +771,53 @@ public sealed partial class LauncherRepositoryPane : UserControl
     private static string FallbackText(string key) => key switch
     {
         "repositoryHeading" => "游戏仓库",
-        "repositoryDescription" => "查看候选仓库与当前已加载的本地仓库。",
-        "repositoryDemoBannerTitle" => "仅界面演示",
-        "repositoryDemoBannerBody" => "候选项与操作状态均为预览；不会联网、下载或更改文件。",
-        "repositoryLocalHeading" => "本地仓库",
-        "repositoryLocalCount" => "0 个已加载",
-        "repositoryLocalEmptyTitle" => "本地仓库列表为空",
-        "repositoryLocalEmptyBody" => "页面未扫描磁盘；0 项仅表示当前未加载任何仓库。",
+        "repositoryDescription" => "从云档案与内置清单读取仓库，按需部署到本地端口目录。",
+        "repositoryDemoBannerTitle" => "部署来源",
+        "repositoryDemoBannerBody" => "仓库列表来自云档案与内置适配清单；部署只下载元数据声明的发布包，写入端口目录。",
+        "repositoryLocalHeading" => "可用仓库",
+        "repositoryLocalCountFormat" => "{0} 个仓库",
+        "repositoryLocalEmptyTitle" => "没有可用的仓库",
+        "repositoryLocalEmptyBody" => "云档案为空且内置清单没有可部署的仓库；请在“云服务”里刷新档案。",
         "repositoryCandidatesHeading" => "支持仓库",
-        "repositoryCandidatesDescription" => "候选仓库状态尚未连接；更新按钮仅为样式预览，不代表存在更新。",
-        "repositoryStatusUnknown" => "候选仓库 · 状态未知",
-        "repositoryInstallTooltip" => "运行内存演示流程，不下载任何内容",
-        "repositoryInstallActionFormat" => "演示安装 {0}（仅内存，不下载）",
-        "repositoryLocalActionsPreviewTitle" => "本地操作演示",
-        "repositoryLocalActionsPreviewBody" => "此示例不计入本地仓库列表。",
-        "repositoryLocalActionsPreviewTooltip" => "打开本地仓库操作菜单预览",
-        "repositoryUpdatePreviewAction" => "演示更新",
-        "savesBrowsePreviewAction" => "选择存档目录",
-        "savesBrowsePreviewUnavailable" => "尚未接入，不会浏览或更改本地文件。",
+        "repositoryCandidatesDescription" => "候选仓库来自适配清单；更新按钮表示可检查上游发布。",
+        "repositoryStatusUnknown" => "状态未知",
+        "repositoryRowInstalled" => "已部署 · {0}",
+        "repositoryRowAvailable" => "可部署 · {0} 星",
+        "repositoryRowAvailableNoStars" => "可部署",
+        "repositoryRowBuildOnly" => "仅源码编译",
+        "repositoryRowUnavailable" => "暂不可部署",
+        "repositoryInstalledFormat" => "已部署 · {0}",
+        "repositoryInstallTooltip" => "下载并部署该仓库",
+        "repositoryLocalActionsPreviewTitle" => "本地操作",
+        "repositoryLocalActionsPreviewBody" => "针对已部署仓库的操作。",
+        "repositoryLocalActionsPreviewTooltip" => "打开本地仓库操作菜单",
+        "repositoryUpdatePreviewAction" => "更新",
         "repositoryMoveUpAction" => "上移",
         "repositoryMoveDownAction" => "下移",
         "repositoryUninstallAction" => "卸载",
-        "repositoryUpdatePreviewTooltip" => "更新样式预览；未检测更新",
-        "repositoryActionUnavailable" => "未接入，不会执行下载或更改文件。",
-        "repositoryDemoProgressTitle" => "模拟下载与安装进度",
-        "repositoryDemoCancel" => "停止演示",
-        "repositoryDemoProgressAutomationFormat" => "总进度 {0}%，仅内存演示",
-        "repositoryDemoRowProgressFormat" => "演示进度 {0}% · 不会写入文件",
-        "repositoryDemoStepPreparing" => "演示步骤：准备任务（不会写入目录）",
-        "repositoryDemoStepDownloading" => "演示步骤：下载阶段（不会访问网络）",
-        "repositoryDemoStepInstalling" => "演示步骤：安装阶段（不会写入文件）",
-        "repositoryDemoStepComplete" => "演示完成，未安装任何仓库。",
-        "repositoryDemoStepStopped" => "演示已停止，未安装任何仓库。",
+        "repositoryUpdatePreviewTooltip" => "检查并安装上游更新",
+        "repositoryActionUnavailable" => "该仓库没有可用的适配定义。",
+        "repositoryDeployRecorded" => "部署完成，已登记为本地端口。",
+        "repositoryDeployDone" => "部署完成：{0}",
+        "repositoryDeployFailed" => "部署失败：{0}",
+        "repositoryDeploySkipped" => "已跳过：{0}",
+        "repositoryDemoProgressTitle" => "部署进度",
+        "repositoryDemoCancel" => "取消部署",
+        "repositoryDemoProgressAutomationFormat" => "总进度 {0}%",
+        "repositoryDemoStepPreparing" => "准备中…",
+        "repositoryDemoStepStopped" => "已取消。",
         "savesHeading" => "存档管理",
-        "savesDescription" => "管理游戏存档的界面预览。",
-        "savesUnavailableTitle" => "存档状态未接入",
-        "savesUnavailableBody" => "没有服务端状态，本页不会扫描、读取、备份或修改本地存档。",
-        "savesEmptyTitle" => "暂无可显示的存档",
-        "savesEmptyBody" => "当前没有接入存档数据源，因此不能判断本地存档是否存在。",
+        "savesDescription" => "备份、导入与还原游戏存档。",
+        "savesUnavailableTitle" => "未找到存档目录",
+        "savesUnavailableBody" => "没有发现游戏存档目录；请手动选择存档所在文件夹。",
+        "savesEmptyTitle" => "存档目录为空",
+        "savesEmptyBody" => "目录存在但还没有存档槽位。",
+        "savesBrowsePreviewAction" => "选择目录",
+        "savesBackupAction" => "立即备份",
+        "savesRefreshAction" => "刷新",
+        "savesRevealAction" => "打开",
+        "savesBrowseDone" => "已更新存档目录。",
+        "savesBackupDone" => "备份完成。",
         _ => key
     };
 

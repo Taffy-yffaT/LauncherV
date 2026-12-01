@@ -125,9 +125,16 @@ public sealed partial class MainWindow
         var systemForeground = _systemColors.GetColorValue(UIColorType.Foreground);
         bool dark = _appearance.Theme == AppearanceTheme.Dark || (_appearance.Theme == AppearanceTheme.System &&
             2 * systemForeground.R + 5 * systemForeground.G + systemForeground.B > 8 * 128);
+        // A dark wallpaper (or a heavy dim) pulls the shell dark even in light mode,
+        // exactly like the source launcher's wallpaper-dark class.
+        if (!_highContrast && _appearance.Theme != AppearanceTheme.Light)
+            dark = dark || WallpaperWantsDarkShell();
         _activeThemePack = _installedThemePacks.FirstOrDefault(theme => theme.Id == _appearance.ActiveThemePackId);
         var accountStyle = _account?.DanmakuStyle;
         string? themeAccent = _appearance.UseThemeColorOverride ? _activeThemePack?.DanmakuAccent : null;
+        // A wallpaper-driven accent only fills in when nothing else claims the colour.
+        if (themeAccent is null && _appearance.LauncherAccentId is null)
+            themeAccent = WallpaperThemeAccentOrNull();
         _palette = LauncherPalette.Create(_systemColors, dark, _highContrast, accountStyle, themeAccent, _appearance.LauncherAccentId);
         ApplySystemAccentResources();
         ThemePlayback.SetPalette(_palette, _highContrast, themeAccent);
@@ -176,11 +183,11 @@ public sealed partial class MainWindow
         PreferencesPane.ApplyAppearance(_appearance, _palette, _text, _highContrast, _account is not null, accountStyle);
         ApplySettingsRail();
         ApplyDashboardCardsPalette(_palette, _highContrast);
+        ApplyRepositoryPickerPalette(_palette, _highContrast);
         RefreshNicknameRankBadges();
     }
 
-    private static void SetBrush(ResourceDictionary resources, string key, Color color)
-    {
+    private static void SetBrush(ResourceDictionary resources, string key, Color color)    {
         if (resources[key] is SolidColorBrush brush && brush.Color != color)
             brush.Color = color;
     }
@@ -365,8 +372,16 @@ public sealed partial class MainWindow
         Stage.Background = !hasColor ? null : new SolidColorBrush(_backdropController is null ? baseColor
             : LauncherPalette.WithAlpha(baseColor, 145));
         bool showImage = !_highContrast && BackdropImage.Source is not null;
-        BackdropLayer.Visibility = BackdropWash.Visibility = showImage ? Visibility.Visible : Visibility.Collapsed;
-        BackdropWash.Fill = new SolidColorBrush(LauncherPalette.WithAlpha(baseColor, _palette.IsDark ? (byte)210 : (byte)184));
+        BackdropLayer.Visibility = showImage ? Visibility.Visible : Visibility.Collapsed;
+        // The wallpaper scrim owns BackdropWash whenever an image is up; the flat wash
+        // is only the fallback for the operator's colour backdrop.
+        if (showImage)
+            ApplyBackdropWash();
+        else
+        {
+            BackdropWash.Visibility = Visibility.Collapsed;
+            BackdropWash.Fill = new SolidColorBrush(LauncherPalette.WithAlpha(baseColor, _palette.IsDark ? (byte)210 : (byte)184));
+        }
     }
 
     [DllImport("dwmapi.dll", ExactSpelling = true)]

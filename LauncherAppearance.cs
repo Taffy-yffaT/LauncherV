@@ -24,7 +24,7 @@ internal sealed record LauncherAppearanceSettings(AppearanceTheme Theme, Appeara
     internal const int MinimumUiScale = 75;
     internal const int MaximumUiScale = 125;
     internal static readonly string[] DefaultPinnedSettingsPages = ["general", "account", "connection", "personalization", "updates", "about"];
-    private static readonly string[] ValidSettingsRailPages = ["general", "account", "connection", "repositorySection", "savesSection", "personalization", "updates", "about"];
+    private static readonly string[] ValidSettingsRailPages = ["general", "account", "connection", "repositorySection", "gameDirectory", "launchParams", "savesSection", "precompile", "personalization", "updates", "sourceBuild", "cloudSources", "about"];
     internal static LauncherAppearanceSettings Defaults { get; } = new(AppearanceTheme.Light,
         OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) ? AppearanceWindowStyle.Windows11 : AppearanceWindowStyle.Windows10,
         AppearanceMaterial.Solid, null, AppearanceAspectRatio.Ratio16x9, AppearanceScaleMode.System,

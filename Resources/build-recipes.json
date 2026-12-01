@@ -1,0 +1,738 @@
+{
+  "generatedAt": "2026-12-01T03:40:00.000Z",
+  "schema": 1,
+  "toolchain": {
+    "rust": {
+      "label": "Rust（rustup + MSVC toolchain）",
+      "probe": [
+        "rustc",
+        "--version"
+      ],
+      "install": [
+        "winget",
+        "install",
+        "--id",
+        "Rustlang.Rustup",
+        "-e",
+        "--accept-package-agreements",
+        "--accept-source-agreements"
+      ],
+      "url": "https://rustup.rs/"
+    },
+    "msvc": {
+      "label": "Visual Studio 2022 生成工具（C++ 桌面开发）",
+      "probe": [
+        "vswhere"
+      ],
+      "install": [
+        "winget",
+        "install",
+        "--id",
+        "Microsoft.VisualStudio.2022.BuildTools",
+        "-e",
+        "--accept-package-agreements",
+        "--accept-source-agreements",
+        "--override",
+        "--wait --quiet --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+      ],
+      "url": "https://visualstudio.microsoft.com/visual-cpp-build-tools/"
+    },
+    "sdk": {
+      "label": "Windows 10/11 SDK（10.0.19041 以上）",
+      "probe": [
+        "sdk-dir"
+      ],
+      "install": [
+        "winget",
+        "install",
+        "--id",
+        "Microsoft.WindowsSDK.10.0.26100",
+        "-e",
+        "--accept-package-agreements",
+        "--accept-source-agreements"
+      ],
+      "url": "https://developer.microsoft.com/windows/downloads/windows-sdk/"
+    },
+    "git": {
+      "label": "Git（下载源码用，缺失时回退到 zip 下载）",
+      "probe": [
+        "git",
+        "--version"
+      ],
+      "install": [
+        "winget",
+        "install",
+        "--id",
+        "Git.Git",
+        "-e",
+        "--accept-package-agreements",
+        "--accept-source-agreements"
+      ],
+      "url": "https://git-scm.com/download/win"
+    },
+    "notes": "Windows 上 cargo 需要 MSVC 链接器：本启动器会自动定位 vcvars64.bat 并在构建前调用它；CARGO_TARGET_DIR 默认指向数据目录下的短路径，避免 ml64.exe 长路径报错（blake3 的 A1009）。"
+  },
+  "victoryFingerprint": {
+    "repoPattern": "(victory|victoria|vice-tay|scarlett|lnx-victory|yuk1)",
+    "cargoWorkspaceMembers": [
+      "victory"
+    ],
+    "cargoFiles": [
+      "crates/victory/Cargo.toml",
+      "victory/Cargo.toml"
+    ],
+    "readmePattern": "VIctory",
+    "defaultLaunch": {
+      "exe": "victory.exe",
+      "argsTemplate": [
+        "run",
+        "{gameExe}",
+        "--execute",
+        {
+          "when": "seriesS",
+          "args": [
+            "--console",
+            "series-s"
+          ]
+        }
+      ],
+      "alwaysArgs": [],
+      "seriesArgs": [
+        "--console",
+        "series-s"
+      ],
+      "envParams": {
+        "VICTORY_DLSS_MODE": "{dlss}",
+        "VICTORY_FRAME_INTERVAL_US": "{fpsIntervalUs}"
+      },
+      "supportsSet": true,
+      "guiOnly": false,
+      "cacheEnvKeys": [
+        "VICTORY_CACHE_DIR"
+      ],
+      "verified": false
+    }
+  },
+  "common": {
+    "defaultCommand": [
+      "cargo",
+      "build",
+      "--locked",
+      "--release",
+      "-p",
+      "victory"
+    ],
+    "artifactGlobs": [
+      "target/release/victory.exe",
+      "target/release/*.dll"
+    ],
+    "extraFiles": [
+      "victory.example.toml",
+      "D3D12/D3D12Core.dll",
+      "D3D12/d3d12SDKLayers.dll"
+    ]
+  },
+  "recipes": {
+    "Marvisak/VIctory": {
+      "repo": "Marvisak/VIctory",
+      "upstream": null,
+      "isVictoryFork": false,
+      "confidence": "high",
+      "preCommands": [],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "-p",
+        "victory"
+      ],
+      "profileDir": "target/release",
+      "artifacts": [
+        "victory.exe"
+      ],
+      "extraFiles": [],
+      "runExe": "victory.exe",
+      "runArgs": [
+        "run",
+        "{gameExe}",
+        "--execute"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "translate",
+          "--cache",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "上游主线。构建后先跑一次 translate --cache --pipelines 预热着色器（可选，否则首跑边玩边翻译）。checkout 路径较长时把 CARGO_TARGET_DIR 指到短路径（例如 C:\\vt），本启动器会自动使用短目标目录。",
+      "evidence": "README「Getting started」:92 `cargo build --release -p victory`；:94 `target\\release\\victory.exe run <game dir>\\<the title's exe> --execute`；:72 长路径与 CARGO_TARGET_DIR 说明；:189 diagnostics 变体 `cargo build --profile diag -p victory --features diagnostics`（target\\diag）。"
+    },
+    "fxceless/victory-fork": {
+      "repo": "fxceless/victory-fork",
+      "upstream": "trustno1-coder/VIctory-NVIDIA",
+      "isVictoryFork": true,
+      "confidence": "low",
+      "preCommands": [],
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--release",
+        "-p",
+        "victory"
+      ],
+      "profileDir": "target/release",
+      "artifacts": [
+        "victory.exe"
+      ],
+      "extraFiles": [
+        "scripts"
+      ],
+      "runExe": "scripts/play-nvidia.ps1",
+      "runArgs": [
+        "-Exe",
+        "{gameExe}"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "shaders",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "README 已改为基于 trustno1-coder/VIctory-NVIDIA，未给出 cargo 命令，按上游默认构建；随包的 play-nvidia.ps1 作为启动入口。",
+      "evidence": "README :3「As of 27 November 2026 this repository is based on VIctory-NVIDIA ... commit 959dcaf」；:90-104「Building it yourself instead」：`git clone .../VIctory-NVIDIA`、`cd VIctory-NVIDIA`、`.\\Get-NVIDIA-DLSS.cmd`、`powershell -ExecutionPolicy Bypass -File scripts\\play-nvidia.ps1 -Exe '...'`，:104「The first start builds the layer, which takes a few minutes」；全文无 cargo 命令。"
+    },
+    "uiliannn/VItoriaBr": {
+      "repo": "uiliannn/VItoriaBr",
+      "upstream": "Marvisak/VIctory",
+      "isVictoryFork": true,
+      "confidence": "low",
+      "preCommands": [],
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--release",
+        "-p",
+        "victory"
+      ],
+      "profileDir": "target/release",
+      "artifacts": [
+        "victory.exe"
+      ],
+      "extraFiles": [],
+      "runExe": "victory.exe",
+      "runArgs": [
+        "run",
+        "{gameExe}",
+        "--execute"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "translate",
+          "--cache",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "仓库无 README 快照，按上游 Marvisak/VIctory 默认命令构建，启动入口为 victory.exe run。",
+      "evidence": "无 README 快照可引；research/gh-cache/uiliannn__VItoriaBr.atom.xml 只有空 release feed（0 asset）；旁证：Linox-IDK/LNX-victory README :95 提到「VItoriaBr by Uilian (shader fixes, the 5060 Ti preset findings)」，说明它是 VIctory 系分支。"
+    },
+    "DexNom/VIctory": {
+      "repo": "DexNom/VIctory",
+      "upstream": "Marvisak/VIctory",
+      "isVictoryFork": true,
+      "confidence": "high",
+      "preCommands": [
+        [
+          "powershell",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "Initialize-FormatTables.ps1"
+        ]
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--release",
+        "-p",
+        "victory",
+        "--features",
+        "diagnostics",
+        "--bins"
+      ],
+      "profileDir": "target/release",
+      "artifacts": [
+        "victory.exe",
+        "victory-play.exe",
+        "victory-warm.exe"
+      ],
+      "extraFiles": [],
+      "runExe": "victory-play.exe",
+      "runArgs": [
+        "{gameExe}"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "translate",
+          "--cache",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "必须先跑 Initialize-FormatTables.ps1 生成 BCPack 格式表再 cargo build；产物有三个 exe，需放同一目录，用 victory-play.exe 传游戏路径启动。",
+      "evidence": "README :36「For a manual build, run `.\\Initialize-FormatTables.ps1`, then `cargo build --locked --release -p victory --features diagnostics --bins`. The release binaries are in `target\\release`. Place all three together outside the checkout and pass the game executable path to `victory-play.exe`」；:25 Setup.cmd 一键流程（装依赖+校验 BCPack tables+编译三个程序）；:30 victory-warm.exe 预热。"
+    },
+    "ka1qux/BRVIctory-ka1qux": {
+      "repo": "ka1qux/BRVIctory-ka1qux",
+      "upstream": "fxceless/victory-fork",
+      "isVictoryFork": true,
+      "confidence": "low",
+      "preCommands": [],
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--release",
+        "-p",
+        "victory"
+      ],
+      "profileDir": "target/release",
+      "artifacts": [
+        "victory.exe"
+      ],
+      "extraFiles": [],
+      "runExe": "victory.exe",
+      "runArgs": [
+        "run",
+        "{gameExe}",
+        "--execute"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "translate",
+          "--cache",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "victory-fork 的 AMD 分支，无 README 快照，按上游默认命令构建，启动入口为 victory.exe run。",
+      "evidence": "无 README 快照可引；research/gh-cache/ka1qux__BRVIctory-ka1qux.atom.xml 只有空 release feed（0 asset）；旁证：adapters.json skipReason 记为「victory-fork 的 AMD 分支（默认开光追），只能源码构建」。"
+    },
+    "GiovannaSGuerrera/Victory-RTX2080": {
+      "repo": "GiovannaSGuerrera/Victory-RTX2080",
+      "upstream": "Marvisak/VIctory",
+      "isVictoryFork": true,
+      "confidence": "high",
+      "preCommands": [],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "-p",
+        "victory"
+      ],
+      "profileDir": "target/release",
+      "artifacts": [
+        "victory.exe"
+      ],
+      "extraFiles": [],
+      "runExe": "victory.exe",
+      "runArgs": [
+        "run",
+        "{gameExe}",
+        "--execute",
+        "--console",
+        "series-s"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "translate",
+          "--cache",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "README「Compilar」段的 release 命令；运行用 run <exe> --execute --console series-s，--execute 只做标准 import 不进入游戏。",
+      "evidence": "README :78（## Compilar）`cargo build --release --locked -p victory`；:81 产物 `target\\release\\victory.exe`，:80 有缓存时可加 `--offline`；:98 `.\\target\\release\\victory.exe run 'D:\\VictoryLocal\\game\\game_scarlett_master.exe' --execute --console series-s`；:148 diag 变体；:58-66 列出 victory-core/victory-gpu/victory-shader 等 workspace crate。"
+    },
+    "Linox-IDK/LNX-victory": {
+      "repo": "Linox-IDK/LNX-victory",
+      "upstream": "fxceless/victory-gta6",
+      "isVictoryFork": true,
+      "confidence": "high",
+      "preCommands": [],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "-p",
+        "victory"
+      ],
+      "profileDir": "target/release",
+      "artifacts": [
+        "victory.exe"
+      ],
+      "extraFiles": [],
+      "runExe": "victory.exe",
+      "runArgs": [
+        "run",
+        "{gameExe}",
+        "--execute",
+        "--console",
+        "series-x"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "translate",
+          "--cache",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "README「Run the title」直接给 release 构建 + run --execute --console series-x；可选先跑 translate --jobs 10 预热。",
+      "evidence": "README :184 `cargo build --release -p victory`；:197 `target\\release\\victory.exe run <game dir>\\<the title's exe> --execute --console series-x`；:176-178 translate 预热示例；:258 diag 变体；:3「A fork of victory-gta6 (fxceless)」。"
+    },
+    "rorodev6/victory-nvidia-megafork": {
+      "repo": "rorodev6/victory-nvidia-megafork",
+      "upstream": "trustno1-coder/VIctory-NVIDIA",
+      "isVictoryFork": true,
+      "confidence": "high",
+      "preCommands": [
+        [
+          "cargo",
+          "xtask",
+          "agility"
+        ]
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--profile",
+        "diag",
+        "-p",
+        "victory",
+        "--features",
+        "diagnostics"
+      ],
+      "profileDir": "target/diag",
+      "artifacts": [
+        "victory.exe"
+      ],
+      "extraFiles": [
+        "scripts",
+        "D3D12"
+      ],
+      "runExe": "scripts/play-nvidia.ps1",
+      "runArgs": [
+        "-Exe",
+        "{gameExe}"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "shaders",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "README 只给 diag 构建（target\\diag）。Windows 10 需先跑 cargo xtask agility 拉 Microsoft.Direct3D.D3D12 1.620.2 到 target\\diag\\D3D12\\；Win11 可跳过。启动入口 scripts/play-nvidia.ps1。",
+      "evidence": "README :248 `cargo build --locked --profile diag -p victory --features diagnostics`；:249 `scripts\\play-nvidia.ps1 -Exe '...' -Quality -Resolution 720 -NoSmoothMotion`；:269-274 Windows 10 段 `cargo xtask agility` 后再 build；:3「starts from trustno1-coder's NVIDIA tuning」。"
+    },
+    "rorodev6/victory-megafork-amd": {
+      "repo": "rorodev6/victory-megafork-amd",
+      "upstream": "Belobug/VIctory-Belobug-AMD",
+      "isVictoryFork": true,
+      "confidence": "high",
+      "preCommands": [
+        [
+          "cargo",
+          "xtask",
+          "agility"
+        ]
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--profile",
+        "diag",
+        "-p",
+        "victory",
+        "--features",
+        "diagnostics"
+      ],
+      "profileDir": "target/diag",
+      "artifacts": [
+        "victory.exe"
+      ],
+      "extraFiles": [
+        "scripts",
+        "D3D12"
+      ],
+      "runExe": "scripts/play-amd.ps1",
+      "runArgs": [
+        "-Exe",
+        "{gameExe}",
+        "-Profile",
+        "Stable"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "translate",
+          "--cache",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "与 NVIDIA megafork 同一条 diag 命令；Win10 需先 cargo xtask agility 生成 target\\diag\\D3D12\\。启动入口 scripts/play-amd.ps1，-Profile 可选 Stable/Performance/Fsr4K。",
+      "evidence": "README :39 `cargo build --locked --profile diag -p victory --features diagnostics`；:40 `scripts\\play-amd.ps1 -Exe '...' -Profile Stable`；:50-51 Windows 10 段 `cargo xtask agility` 后再 build；:6-8「combines Belobug's AMD renderer and texture fixes」。"
+    },
+    "Yaekai/victory-scarlett-3070": {
+      "repo": "Yaekai/victory-scarlett-3070",
+      "upstream": "Op-lite/victory-scarlett",
+      "isVictoryFork": true,
+      "confidence": "high",
+      "preCommands": [],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--bin",
+        "victory"
+      ],
+      "profileDir": "target/release",
+      "artifacts": [
+        "victory.exe"
+      ],
+      "extraFiles": [
+        "scripts"
+      ],
+      "runExe": "scripts/play-3070.ps1",
+      "runArgs": [
+        "-Game",
+        "{gameExe}"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "translate",
+          "--cache",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "README「Build and Run」用 --bin victory；首次运行可用 -Prewarm 预热着色器（约 25700 条）。启动入口 scripts/play-3070.ps1 -Game。",
+      "evidence": "README :85 `cargo build --release --bin victory`；:90 `powershell -ExecutionPolicy Bypass -File .\\scripts\\play-3070.ps1 -Prewarm -Game \"...\"`；:95 正常跑去掉 -Prewarm；:81「Do not use Play-Scarlett.cmd」；:115 diag 变体 `cargo build --profile diag -p victory --features diagnostics --locked`；:12「A fork of Op-lite/victory-scarlett」。"
+    },
+    "TaynanGT/Vice-Tay": {
+      "repo": "TaynanGT/Vice-Tay",
+      "upstream": "Marvisak/VIctory",
+      "isVictoryFork": true,
+      "confidence": "high",
+      "preCommands": [],
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--profile",
+        "diag",
+        "-p",
+        "victory",
+        "--features",
+        "diagnostics"
+      ],
+      "profileDir": "target/diag",
+      "artifacts": [
+        "victory.exe"
+      ],
+      "extraFiles": [
+        "scripts",
+        "D3D12"
+      ],
+      "runExe": "scripts/play.ps1",
+      "runArgs": [
+        "-Exe",
+        "{gameExe}",
+        "-Console",
+        "series-s"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "translate",
+          "--cache",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "默认 diag 构建（target\\diag）。overlay 也要 diagnostics。Win10 用 Agility SDK 时设 VICTORY_AGILITY_SDK=1 再构建，并把 D3D12Core.dll 放到 target\\diag\\D3D12\\。启动入口 scripts/play.ps1 -Exe。",
+      "evidence": "README :82 `cargo build --locked --profile diag -p victory --features diagnostics`；:83 `.\\scripts\\play.ps1 -Exe '...' -Console series-s`；:105「`-Build release` | Use the executable built with `cargo build --locked --release -p victory`」；:184-188 Win10 Agility SDK 段（`$env:VICTORY_AGILITY_SDK = '1'` + try/finally 构建，D3D12Core.dll 复制到 target\\diag\\D3D12\\）。"
+    },
+    "whiteh4cker-tr/VIctory_sm86": {
+      "repo": "whiteh4cker-tr/VIctory_sm86",
+      "upstream": "Marvisak/VIctory",
+      "isVictoryFork": true,
+      "confidence": "high",
+      "preCommands": [],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "-p",
+        "victory"
+      ],
+      "profileDir": "target/release",
+      "artifacts": [
+        "victory.exe"
+      ],
+      "extraFiles": [],
+      "runExe": "victory.exe",
+      "runArgs": [
+        "play",
+        "{gameExe}"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "translate",
+          "--cache",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "README「Build」段 release 命令；运行用 victory.exe play <game exe>，也可把 victory.exe 放到游戏 exe 旁双击。",
+      "evidence": "README :100 `cargo build --release --locked -p victory`；:166 `target\\release\\victory.exe play 'D:\\Games\\MyDump\\game_scarlett_master.exe'`；:173 `scripts\\play-VIctory_sm86.ps1 -Exe '...'`；:104 diag 变体 `cargo build --locked --profile diag -p victory --features diagnostics`；:3「A fork of VIctory (Marvisak)」。"
+    },
+    "naixue2233/Yuk1-nvdia-gta6": {
+      "repo": "naixue2233/Yuk1-nvdia-gta6",
+      "upstream": "Op-lite/victory-scarlett",
+      "isVictoryFork": true,
+      "confidence": "medium",
+      "preCommands": [],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--bin",
+        "victory"
+      ],
+      "profileDir": "target/release",
+      "artifacts": [
+        "victory.exe"
+      ],
+      "extraFiles": [
+        "scripts"
+      ],
+      "runExe": "scripts/play-3070.ps1",
+      "runArgs": [
+        "-Game",
+        "{gameExe}"
+      ],
+      "extraEnv": {},
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "translate",
+          "--cache",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ]
+      },
+      "note": "基于 Op-lite/victory-scarlett，构建命令 --bin victory + play-3070.ps1；自带 D3D12 Agility SDK 620 说明文件（README-YUK1.md）。",
+      "evidence": "README :47 `cargo build --release --bin victory`；:52 `powershell -ExecutionPolicy Bypass -File .\\scripts\\play-3070.ps1 -Prewarm -Game \"...\"`；:57 正常跑；:10-12「This copy is Yuk1-nvdia-gta6 ... What changed, how to build and run it ... are in README-YUK1.md」（该文件无快照）；:337 上游段 `cargo build --release --locked -p victory`。"
+    }
+  }
+}

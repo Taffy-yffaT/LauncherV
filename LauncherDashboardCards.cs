@@ -26,7 +26,7 @@ public sealed class LauncherDashboardCardsChangedEventArgs : EventArgs
     }
 }
 
-internal sealed record LauncherDashboardEvent(string Title, string? Date);
+internal sealed record LauncherDashboardEvent(string Title, string? Date, string? Url = null);
 
 internal sealed record LauncherDashboardProject(string Repository, string Title, string? Progress, string? Status);
 
@@ -162,7 +162,10 @@ internal static class LauncherDashboardCardsClient
             if (title is null)
                 continue;
             var rawDate = EmptyToNull(ReadString(entry, "date", language));
-            entries.Add(new LauncherDashboardEvent(BoundText(title, 500), rawDate is null ? null : BoundText(rawDate, 80)));
+            var rawUrl = EmptyToNull(ReadString(entry, "url", language));
+            entries.Add(new LauncherDashboardEvent(BoundText(title, 500),
+                rawDate is null ? null : BoundText(rawDate, 80),
+                rawUrl is null ? null : BoundText(rawUrl, 500)));
         }
         return entries;
     }

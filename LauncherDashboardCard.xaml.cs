@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Input;
 
 namespace LauncherVI;
 
@@ -18,10 +19,12 @@ public sealed partial class LauncherDashboardCard : UserControl
     private string? _glyph;
     private bool _compactPrimary;
     private int _archiveItemCount;
+    private string? _openUrl;
 
     internal event EventHandler? PreviousRequested;
     internal event EventHandler? NextRequested;
     internal event Action<int>? ArchiveWheelRequested;
+    internal event EventHandler? OpenRequested;
 
     public LauncherDashboardCard()
     {
@@ -43,7 +46,7 @@ public sealed partial class LauncherDashboardCard : UserControl
 
     internal bool SetContent(string title, string primary, string detail, string glyph, string? staleBadge,
         bool compactPrimary, decimal? progress = null, string? pageIndicator = null,
-        string? previousName = null, string? nextName = null, int archiveItemCount = 0)
+        string? previousName = null, string? nextName = null, int archiveItemCount = 0, string? openUrl = null)
     {
         if (_title == title && _primary == primary && _detail == detail && _glyph == glyph &&
             _badge == staleBadge && _compactPrimary == compactPrimary && CardProgress.Visibility ==
@@ -51,7 +54,7 @@ public sealed partial class LauncherDashboardCard : UserControl
             (progress is null || CardProgress.Value == (double)progress.Value) && CardPageIndicator.Text == pageIndicator &&
             PreviousButton.IsEnabled == (previousName is not null) && NextButton.IsEnabled == (nextName is not null) &&
             AutomationProperties.GetName(PreviousButton) == previousName && AutomationProperties.GetName(NextButton) == nextName &&
-            _archiveItemCount == archiveItemCount)
+            _archiveItemCount == archiveItemCount && _openUrl == openUrl)
             return false;
 
         StopAnimation();
@@ -79,6 +82,19 @@ public sealed partial class LauncherDashboardCard : UserControl
         AutomationProperties.SetName(PreviousButton, previousName ?? string.Empty);
         AutomationProperties.SetName(NextButton, nextName ?? string.Empty);
         _archiveItemCount = Math.Max(0, archiveItemCount);
+        _openUrl = string.IsNullOrWhiteSpace(openUrl) ? null : openUrl;
+        // A card that knows where it points becomes a button.
+        CardSurface.Tag = _openUrl;
+        bool clickable = _openUrl is not null;
+        if (clickable && !_clickWired)
+        {
+            CardSurface.Tapped += CardSurface_Tapped;
+            CardSurface.PointerEntered += CardSurface_PointerEntered;
+            CardSurface.PointerExited += CardSurface_PointerExited;
+            _clickWired = true;
+        }
+        if (clickable)
+            ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.Hand);
         StaleBadgeText.Text = staleBadge ?? string.Empty;
         StaleBadge.Visibility = string.IsNullOrWhiteSpace(staleBadge) ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetName(this, string.Join(". ", new[] { title, primary, detail }
@@ -165,6 +181,28 @@ public sealed partial class LauncherDashboardCard : UserControl
         storyboard.Children.Add(movement);
         return storyboard;
     }
+
+    private bool _clickWired;
+
+    private void CardSurface_Tapped(object sender, TappedRoutedEventArgs args)
+    {
+        if (_openUrl is null)
+            return;
+        args.Handled = true;
+        OpenRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void CardSurface_PointerEntered(object sender, PointerRoutedEventArgs args)
+    {
+        if (_openUrl is null)
+            return;
+        _hoverOpacity = CardSurface.Opacity;
+        CardSurface.Opacity = Math.Min(1, _hoverOpacity + 0.12);
+    }
+
+    private void CardSurface_PointerExited(object sender, PointerRoutedEventArgs args) => CardSurface.Opacity = 1;
+
+    private double _hoverOpacity = 1;
 
     private void PreviousButton_Click(object sender, RoutedEventArgs args) => PreviousRequested?.Invoke(this, EventArgs.Empty);
 

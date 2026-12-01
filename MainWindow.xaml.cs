@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using LauncherVI.Engine;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
@@ -47,11 +48,18 @@ public sealed partial class MainWindow : Window
         ConfigureNativeTitleBar();
         ConfigureSpatialNavigation();
         InitializeLabels();
+        RepositoryPicker.AttachPanel(RepositoryPickerPanel);
+        RepositoryPicker.OpenRequested += (_, _) => RepositoryPickerPanel.Show(SelectedRepository);
+        RepositoryPicker.SelectionChanged += RepositoryPicker_SelectionChanged;
         InitializeAvatarMenu();
         ShowGreetingPresence(null, loading: true);
         InitializeAppearance();
         InitializeThemeSystem();
         ApplyConfiguration(_configuration);
+        RefreshRepositoryList();
+        // The wallpaper is applied from Root_Loaded instead. Decoding and assigning a
+        // backdrop bitmap while the window is still being constructed races the first
+        // layout pass and contributes to the stowed-exception crash on startup.
         UpdateAccountDisplay();
         PreferencesPane.AccountActionRequested += AccountActionRequested;
         PreferencesPane.AccountPreferencesLoadRequested += AccountPreferencesLoadRequested;
@@ -61,13 +69,20 @@ public sealed partial class MainWindow : Window
         PreferencesPane.UpdateCheckRequested += UpdateCheckRequested;
         PreferencesPane.UpdateInstallRequested += UpdateInstallRequested;
         Root.PreviewKeyDown += SettingsPane_GlobalPreviewKeyDown;
+        PreferencesPane.WallpaperChanged += (_, _) => _ = ApplyWallpaperAsync();
         PreferencesPane.Opened += (_, _) => ApplySettingsRail(reconcileDismissFocus: false);
         PreferencesPane.Dismissed += (_, _) =>
         {
             SetMainInteractive(true);
             ApplySettingsRail();
+            _ = ApplyWallpaperAsync();
+            RefreshRepositoryList();
         };
         InitializeUpdateSupport();
+        InitializePortUpdates();
+        _ = StartupStepAsync("wallpaper-theme", RefreshWallpaperThemeAsync());
+        StartIconPrefetch();
+        InitializeDashboardShortcuts();
         _greetingTimer = DispatcherQueue.CreateTimer();
         _greetingTimer.Interval = TimeSpan.FromSeconds(30);
         _greetingTimer.Tick += (_, _) =>
@@ -88,6 +103,9 @@ public sealed partial class MainWindow : Window
             _themeSoundPlayer.Dispose();
             ThemePlayback.DisposePlayback();
             DisposeUpdateSupport();
+            DisposePortUpdates();
+            DisposeWallpaperTheme();
+            DisposeIconPrefetch();
             _infoWindowClient.Dispose();
             _greetingTimer.Stop();
             _lifetime.Cancel();
@@ -261,8 +279,13 @@ public sealed partial class MainWindow : Window
         double uiScale = _appearance.UiScale is int scalePercent && scalePercent > 0 ? scalePercent / 100d : 1d;
         double railGutter = _appearance.EnableSettingsRail ? 80 / uiScale : 0;
         BottomDock.Margin = compact
-            ? new Thickness(leftGutter + railGutter, 0, 18, 18)
-            : new Thickness(leftGutter + railGutter, 0, 33, 28);
+            ? new Thickness(leftGutter + railGutter, 0, 14, 14)
+            : new Thickness(leftGutter + railGutter, 0, 22, 22);
+        // The archive cards sit above the greeting on the left, so they share its gutter.
+        DashboardCardsHost.Margin = compact
+            ? new Thickness(leftGutter + railGutter, 14, 0, 0)
+            : new Thickness(leftGutter + railGutter, 22, 0, 0);
+        DashboardCardsHost.Width = compact ? 264 : 300;
         if (_compactLayout == compact)
             return;
 
@@ -279,15 +302,20 @@ public sealed partial class MainWindow : Window
     private void Root_Loaded(object sender, RoutedEventArgs args)
     {
         Root.Loaded -= Root_Loaded;
+        // Reveal the scaled content only now that the window has committed its first
+        // frame. Laying the full tree out inside that first pass intermittently faulted
+        // the native render path (0xC000027B), which surfaced as a white window that
+        // disappeared after a few seconds.
+        ScaledViewport.Visibility = Visibility.Visible;
         if (Root.XamlRoot is { } xamlRoot)
             xamlRoot.Changed += ContentRoot_Changed;
         ResizeScaledContent(ContentViewport.ActualWidth, ContentViewport.ActualHeight);
         LaunchButton.Focus(FocusState.Keyboard);
         _greetingTimer.Start();
-        _ = RefreshGreetingPresenceAsync();
-        _ = RefreshConfigurationAsync(_lifetime.Token);
-        _ = ReportUpdateHealthIfRequestedAsync();
-        _ = RefreshDashboardCardsAsync();
+        _ = StartupStepAsync("greeting", RefreshGreetingPresenceAsync());
+        _ = StartupStepAsync("configuration", RefreshConfigurationAsync(_lifetime.Token));
+        _ = StartupStepAsync("health", ReportUpdateHealthIfRequestedAsync());
+        _ = StartupStepAsync("dashboard-cards", RefreshDashboardCardsAsync());
 
         if (_reduceMotion)
         {
@@ -303,7 +331,49 @@ public sealed partial class MainWindow : Window
         }
         UpdateFocusTargets();
         UpdateCaptionInset();
-        _ = PlayStartupThemeIntroAsync();
+        _ = StartupStepAsync("theme-intro", PlayStartupThemeIntroAsync());
+        _ = StartupStepAsync("wallpaper", ApplyWallpaperAsync());
+        RunUiProbe();
+    }
+
+    /// <summary>
+    /// Awaits a startup task and logs a failure. Startup work is fire-and-forget, so
+    /// without this an exception inside one of these tasks disappears silently.
+    /// </summary>
+    private static async Task StartupStepAsync(string name, Task work)
+    {
+        try
+        {
+            await work.ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // Window closed or superseded while the step was running.
+        }
+        catch (Exception error)
+        {
+            Engine.LauncherLog.Write("startup", $"{name} 失败：{error.GetType().Name}: {error.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Automation hook for UI verification: LAUNCHER_VI_PROBE=repository opens the
+    /// repository sheet once loaded so a screenshot can capture it headlessly.
+    /// </summary>
+    private void RunUiProbe()
+    {
+        string probe = Environment.GetEnvironmentVariable("LAUNCHER_VI_PROBE") ?? string.Empty;
+        if (probe.Length == 0)
+            return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_closed)
+                return;
+            if (string.Equals(probe, "repository", StringComparison.OrdinalIgnoreCase))
+                RepositoryPickerPanel.Show(SelectedRepository);
+            else if (string.Equals(probe, "console", StringComparison.OrdinalIgnoreCase))
+                LauncherConsoleWindow.Show();
+        });
     }
 
     private void ContentRoot_Changed(XamlRoot root, XamlRootChangedEventArgs args)
@@ -367,7 +437,7 @@ public sealed partial class MainWindow : Window
     {
         _spatialControls.AddRange(new Control[]
         {
-            GreetingAvatarButton, RepositoryComboBox, SettingsButton, LaunchButton, MoreButton
+            GreetingAvatarButton, RepositoryPicker, SettingsButton, LaunchButton, MoreButton
         });
         Stage.PreviewKeyDown += SpatialControl_PreviewKeyDown;
         foreach (Control control in _spatialControls)
@@ -423,7 +493,7 @@ public sealed partial class MainWindow : Window
             return SettingsButton.Visibility == Visibility.Visible ? GreetingAvatarButton : null;
 
         // Moving down from the wide repository selector should land on the primary action.
-        if (ReferenceEquals(source, RepositoryComboBox) && direction == FocusNavigationDirection.Down)
+        if (ReferenceEquals(source, RepositoryPicker) && direction == FocusNavigationDirection.Down)
             return LaunchButton;
 
         Point sourceCenter = GetCenter(source);
@@ -467,7 +537,7 @@ public sealed partial class MainWindow : Window
 
     private void SpatialControl_PreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (args.Handled || PreferencesPane.IsOpen || RepositoryComboBox.IsDropDownOpen || args.KeyStatus.IsMenuKeyDown)
+        if (args.Handled || PreferencesPane.IsOpen || RepositoryPicker.IsOpen || args.KeyStatus.IsMenuKeyDown)
             return;
 
         FocusNavigationDirection? direction = args.Key switch
@@ -530,21 +600,43 @@ public sealed partial class MainWindow : Window
         storyboard.Begin();
     }
 
-    private void RepositoryComboBox_SelectionChanged(object sender, SelectionChangedEventArgs args) => UpdateLaunchHint();
+    /// <summary>Remember the chosen project so the shell reopens on it next launch.</summary>
+    private void PersistSelectedRepository()
+    {
+        string repo = RepositoryPickerPanel.SelectedRepo;
+        if (repo.Length == 0 || string.Equals(LauncherRuntime.Settings.Ui.SelectedRepo, repo, StringComparison.Ordinal))
+            return;
+        LauncherRuntime.Settings.Ui.SelectedRepo = repo;
+        LauncherRuntime.Save();
+    }
+
+    private void RepositoryPicker_SelectionChanged(object? sender, EventArgs args)
+    {
+        string repo = RepositoryPickerPanel.SelectedRepo;
+        if (repo.Length > 0)
+            RepositoryPicker.ShowSelection(repo,
+                LauncherRuntime.Catalog.Find(repo)?.Title ?? repo,
+                DescribeRepositoryStatus(repo),
+                LauncherRuntime.Catalog.Find(repo)?.IconPath ?? string.Empty,
+                _text.Get("repository"));
+        UpdateLaunchHint();
+        UpdateLaunchAvailability();
+        PersistSelectedRepository();
+    }
 
     private async void LaunchButton_Click(object sender, RoutedEventArgs args)
     {
         if (PreferencesPane.IsOpen)
             return;
         PlayThemeSound("selected");
-        if (RepositoryComboBox.SelectedItem is null)
+        if (SelectedRepository is null)
         {
-            RepositoryComboBox.Focus(FocusState.Keyboard);
+            RepositoryPicker.Focus(FocusState.Keyboard);
             SuppressNextRepositoryPickerOpenSound();
-            RepositoryComboBox.IsDropDownOpen = true;
+            RepositoryPickerPanel.Show(SelectedRepository);
             return;
         }
 
-        await BeginGameLaunchLoadingAsync();
+        await LaunchSelectedAsync();
     }
 }

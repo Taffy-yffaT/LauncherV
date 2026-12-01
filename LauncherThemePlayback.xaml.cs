@@ -431,7 +431,7 @@ public sealed partial class LauncherThemePlayback : UserControl
 
     private async Task StartWebRendererAsync(PlaybackRun run, LauncherThemePack theme)
     {
-        string rendererRoot = Path.Combine(AppContext.BaseDirectory, "assets", "theme-player");
+        string rendererRoot = Path.Combine(AppContext.BaseDirectory, "assets", "themeplayer");
         var files = RendererFiles.ToDictionary(name => "/" + name,
             name => File.ReadAllBytes(Path.Combine(rendererRoot, name)), StringComparer.Ordinal);
 

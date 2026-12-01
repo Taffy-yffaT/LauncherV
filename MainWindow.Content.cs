@@ -14,10 +14,11 @@ public sealed partial class MainWindow
 {
     private void InitializeLabels()
     {
-        RepositoryComboBox.PlaceholderText = _text.Get("repository");
         LaunchLabel.Text = _text.Get("launch");
         MoreEmptyText.Text = _text.Get("moreEmpty");
-        AutomationProperties.SetName(RepositoryComboBox, RepositoryComboBox.PlaceholderText);
+        RepositoryPicker.ApplyLocalization(_text);
+        RepositoryPickerPanel.ApplyLocalization(_text);
+        ApplyDashboardShortcutLocalization();
         string settings = _text.Get("settings");
         AutomationProperties.SetName(SettingsButton, settings);
         ToolTipService.SetToolTip(SettingsButton, settings);
@@ -28,23 +29,12 @@ public sealed partial class MainWindow
 
     private void ApplyConfiguration(LauncherConfiguration config)
     {
-        var priorId = (RepositoryComboBox.SelectedItem as ComboBoxItem)?.Tag as string;
         _configuration = config;
-        RepositoryComboBox.Items.Clear();
-        foreach (var repository in config.Repositories)
-        {
-            if (repository is not { Enabled: true, Name.Length: > 0 and <= 80, Id.Length: > 0 and <= 64 })
-                continue;
-
-            var item = new ComboBoxItem { Content = repository.Name, Tag = repository.Id };
-            RepositoryComboBox.Items.Add(item);
-            if (item.Tag as string == priorId)
-                RepositoryComboBox.SelectedItem = item;
-        }
-
+        RefreshRepositoryList();
         ApplyStageAppearance();
         UpdateGreeting();
         UpdateLaunchHint();
+        UpdateLaunchAvailability();
     }
 
     private async Task RefreshConfigurationAsync(CancellationToken cancellation)
@@ -56,15 +46,15 @@ public sealed partial class MainWindow
                 return;
 
             // Avoid rebuilding the list while the user is picking an item.
-            if (RepositoryComboBox.IsDropDownOpen)
+            if (RepositoryPicker.IsOpen)
             {
-                void OnClosed(object? sender, object args)
+                void OnClosed(object? sender, EventArgs args)
                 {
-                    RepositoryComboBox.DropDownClosed -= OnClosed;
+                    RepositoryPicker.SelectionChanged -= OnClosed;
                     if (!_closed)
                         ApplyConfiguration(config);
                 }
-                RepositoryComboBox.DropDownClosed += OnClosed;
+                RepositoryPicker.SelectionChanged += OnClosed;
             }
             else
                 ApplyConfiguration(config);
@@ -78,7 +68,8 @@ public sealed partial class MainWindow
                 if (_closed)
                     return;
                 var image = await DecodeImageAsync(data, 1440);
-                if (!_closed && image is not null)
+                // A user wallpaper outranks the operator backdrop.
+                if (!_closed && image is not null && !WallpaperActive)
                 {
                     BackdropImage.Source = image;
                     ApplyStageAppearance();
@@ -86,6 +77,8 @@ public sealed partial class MainWindow
                         AnimateEntrance(BackdropLayer, TimeSpan.Zero);
                 }
             }
+            if (!WallpaperActive)
+                await ApplyWallpaperAsync();
         }
         catch (Exception error) when (error is HttpRequestException or IOException or JsonException or OperationCanceledException)
         {
@@ -128,7 +121,7 @@ public sealed partial class MainWindow
     {
         if (LaunchHint is null || _launchLoadingScreenOpen || _inlineLaunchLoading)
             return;
-        SetLaunchHint(RepositoryComboBox.SelectedItem is null ? _text.Get("chooseRepository") : null);
+        SetLaunchHint(SelectedRepository is null ? _text.Get("chooseRepository") : null);
     }
 
     private void SetLaunchHint(string? hint)

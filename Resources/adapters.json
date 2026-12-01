@@ -1,0 +1,5219 @@
+{
+  "schema": 2,
+  "generatedAt": "2026-11-30T15:34:38.598Z",
+  "source": {
+    "archive": "https://vi.ramirinko.top/api/dashboard",
+    "archiveGeneratedAt": "2026-11-29T09:44:26.678Z",
+    "runners": 65,
+    "verified": 65,
+    "probes": 20
+  },
+  "adapters": [
+    {
+      "repo": "ItsNotRexed/Leonida",
+      "title": "Leonida - GTA6的PC移植项目",
+      "family": "recomp",
+      "familyLabel": "静态重编译",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：仓库自 2026-11-24 08:31 起消失（T2 DMCA 下架），曾是最活跃的静态重编译项目，从未发布过 Release。",
+      "url": "https://github.com/ItsNotRexed/Leonida",
+      "logo": "https://vi.ramirinko.top/assets/logos/ItsNotRexed__Leonida.png",
+      "status": "reference",
+      "statusLabel": "",
+      "stars": 10190,
+      "summary": "曾是最活跃的 GTA VI 静态重编译项目：26,503 个着色器全部翻译并通过校验、从未发布 Release、游戏始终不能启动。**仓库自 2026-11-24 08:31 起返回 404，原因未明，故降级为参考资料，历史记录保留。**",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "当前最活跃",
+        "静态重编译",
+        "Vulkan",
+        "GTA VI"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/itsnotrexed-leonida",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "LEONIDA_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "ProjectLeonidaL/leonida",
+      "title": "Leonida Legacy - 社区接续的静态重编译项目",
+      "family": "recomp",
+      "familyLabel": "静态重编译",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/ProjectLeonidaL/leonida",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 586,
+      "summary": "ItsNotRexed/Leonida 消失后由 orkan1k 接续的社区仓库；26,503 个着色器已全部翻译并通过 spirv-val，游戏仍不能启动。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "静态重编译",
+        "Vulkan/SPIR-V",
+        "GPL-3.0",
+        "社区接续"
+      ],
+      "release": {
+        "tag": "build-768",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/ProjectLeonidaL/leonida/releases/tag/build-768",
+        "assets": [
+          {
+            "name": "leonida-windows-x64.zip",
+            "size": 4863660,
+            "url": "https://github.com/ProjectLeonidaL/leonida/releases/download/build-768/leonida-windows-x64.zip",
+            "kind": "zip"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/projectleonidal-leonida",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "zip 布局实测：leonida/leonida.exe(11719168)、leonida/leonida.example.toml、leonida/README.txt、leonida/version.txt、leonida/LICENSE、leonida/THIRD-PARTY-LICENSES.txt。解压到独立目录（如 C:\\Leonida）后运行 leonida/leonida.exe。未签名，SmartScreen 需 More info → Run anyway；Win11 开 Smart App Control 会直接阻止且不给 Run anyway。更新：下更高 Build 号的新 zip 覆盖解压，leonida.toml 仅在改过设置时保留，存档在 %LOCALAPPDATA%\\leonida。"
+      },
+      "launch": {
+        "exe": "leonida/leonida.exe",
+        "argsTemplate": [
+          "run",
+          "{gameExe}",
+          "--execute",
+          {
+            "when": "seriesS",
+            "args": [
+              "--console",
+              "series-s"
+            ]
+          }
+        ],
+        "alwaysArgs": [],
+        "seriesArgs": [
+          "--console",
+          "series-s"
+        ],
+        "envParams": {
+          "LEONIDA_FULLSCREEN_RES": "{resLeonida}",
+          "LEONIDA_DLSS": "{dlssLeonida}",
+          "LEONIDA_FRAMEGEN": "{framegenOn}",
+          "LEONIDA_FSR_FRAMEGEN": "{fsrFramegenOn}",
+          "LEONIDA_FRAMEGEN_X": "{framegen}",
+          "LEONIDA_FRAME_INTERVAL_US": "{fpsIntervalUs}"
+        },
+        "supportsSet": false,
+        "guiOnly": false,
+        "cacheEnvKeys": [
+          "LEONIDA_CACHE_DIR"
+        ],
+        "verified": true,
+        "selfTest": false,
+        "notes": "显式把游戏主程序传给 leonida，它就不会再问游戏目录；画面参数走 LEONIDA_* 环境变量。"
+      },
+      "preload": {
+        "exe": "leonida/leonida.exe",
+        "argsTemplate": [
+          "translate",
+          "--warm",
+          "all",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "supportsMode": false,
+        "cacheEnvKeys": [
+          "LEONIDA_CACHE_DIR"
+        ],
+        "env": {},
+        "notes": "translate --warm all <游戏目录>：把全部着色器预翻译进 LEONIDA_CACHE_DIR（约 900 MB / 3 分钟）。"
+      },
+      "params": [
+        {
+          "key": "gpuProfile",
+          "label": "GPU 档位",
+          "type": "select",
+          "options": [
+            "auto"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "prewarm",
+          "label": "启动前预热 shader 缓存",
+          "type": "bool",
+          "options": [],
+          "default": true,
+          "env": "",
+          "note": ""
+        }
+      ],
+      "env": {
+        "LEONIDA_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom + expanded_assets + README raw(34 KB) + zip 中央目录解析"
+    },
+    {
+      "repo": "R0Y00/Xbox2Windows",
+      "title": "Xbox2Windows - Xbox游戏的转译项目",
+      "family": "recomp",
+      "familyLabel": "静态重编译",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "发布物只是 Windows x64 GPU 自检工具（Xbox2Windows-GpuCheck），不是 GTA VI 运行器；项目本身是静态重编译研究，没有可启动游戏的产物。",
+      "url": "https://github.com/R0Y00/Xbox2Windows",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 2065,
+      "summary": "对 GTA VI 进行静态重编译，以适配 x64 Windows 系统。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "静态重编译",
+        "CPU 语义",
+        "GPU 验证",
+        "社区协作"
+      ],
+      "release": {
+        "tag": "gpu-check-v0.1.0",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/R0Y00/Xbox2Windows/releases/tag/gpu-check-v0.1.0",
+        "assets": [
+          {
+            "name": "Xbox2Windows-GpuCheck-win-x64.zip",
+            "size": 187392,
+            "url": "https://github.com/R0Y00/Xbox2Windows/releases/download/gpu-check-v0.1.0/Xbox2Windows-GpuCheck-win-x64.zip",
+            "kind": "zip"
+          },
+          {
+            "name": "Xbox2Windows-GpuCheck-win-x64.zip.sha256",
+            "size": 101,
+            "url": "https://github.com/R0Y00/Xbox2Windows/releases/download/gpu-check-v0.1.0/Xbox2Windows-GpuCheck-win-x64.zip.sha256",
+            "kind": "other"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/r0y00-xbox2windows",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "只可作为“本机 GPU 能力自检”工具部署（自带 shader，不需编译器/console/游戏文件）。要真跑需自己 CMake preset dev 构建，并准备 DXC 1.8.2502+。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "dxcPath",
+          "label": "外部 DXC（构建用 -DDXC_EXECUTABLE）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "",
+          "note": ""
+        }
+      ],
+      "env": {
+        "LEONIDA_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom + expanded_assets + README raw(81 KB) + zip 中央目录解析"
+    },
+    {
+      "repo": "omonkeyz/xbox-emulator",
+      "title": "Xbox Emulator - 通用 Xbox 兼容层",
+      "family": "emulator",
+      "familyLabel": "模拟器",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；通用 Xbox 兼容层，GTA VI 尚未运行。",
+      "url": "https://github.com/omonkeyz/xbox-emulator",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 1847,
+      "summary": "用系统转译层运行 Xbox 游戏，GTA VI 尚未运行。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "兼容层",
+        "Fortnite",
+        "D3D12.X",
+        "逐 DLL 对照验证"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/omonkeyz-xbox-emulator",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "realdody/americas-recomp",
+      "title": "Americas Recomp - 主机程序重编译研究",
+      "family": "recomp",
+      "familyLabel": "静态重编译",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：仓库已删除；研究性质、无可运行产物。",
+      "url": "https://github.com/realdody/americas-recomp",
+      "logo": "",
+      "status": "reference",
+      "statusLabel": "",
+      "stars": 317,
+      "summary": "研究主机程序与图形转译，目前没有可运行的游戏文件。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "重编译",
+        "逐位验证",
+        "GPU",
+        "xbox-series 分支"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/realdody-americas-recomp",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "LEONIDA_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "drycheetah84/TomBox",
+      "title": "TomBox - 运行其他游戏的兼容层",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；Rust 兼容层，GTA VI 未运行。",
+      "url": "https://github.com/drycheetah84/TomBox",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 101,
+      "summary": "Rust 兼容层，可让部分 Xbox 游戏启动，GTA VI 未运行。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "兼容层",
+        "Fortnite",
+        "RDNA2→DXIL",
+        "TSX 生态上游"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/drycheetah84-tombox",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "brcly/TuxBox",
+      "title": "TuxBox - Linux 上的 Xbox 兼容层",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物，且面向 Linux/Proton（本机为 Windows，无法部署）。",
+      "url": "https://github.com/brcly/TuxBox",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 406,
+      "summary": "Linux 上可运行《黑客帝国：觉醒》城市；另称 GTA VI 已显示玩家选择界面，证据待补。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "兼容层",
+        "Linux/Proton",
+        "The Matrix Awakens",
+        "可交互"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/brcly-tuxbox",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "JamesCicada/GTAVI-Recomp",
+      "title": "GTAVI-Recomp - PS5 版重编译研究",
+      "family": "recomp",
+      "familyLabel": "静态重编译",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；PS5 版重编译研究，未声明兼容 GTA VI。",
+      "url": "https://github.com/JamesCicada/GTAVI-Recomp",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 84,
+      "summary": "面向 PS5 版本的重编译研究，未声明兼容 GTA VI。",
+      "tags": [
+        "PS5",
+        "Windows"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/jamescicada-gtavi-recomp",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "LEONIDA_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "Ender-0001/GDKScarlett",
+      "title": "GDKScarlett - 早期 GDK 兼容层",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；早期 GDK 兼容层，只能显示 2D 画面。",
+      "url": "https://github.com/Ender-0001/GDKScarlett",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 17,
+      "summary": "重写 GDK 系统组件，可显示二维画面，三维仍在开发。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "GDK 兼容层",
+        "C++",
+        "着色器重编译",
+        "IAT 重定向"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/ender-0001-gdkscarlett",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "californiaAlmonds/OpenScarlett",
+      "title": "OpenScarlett - 可运行演示的兼容层",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/californiaAlmonds/OpenScarlett",
+      "logo": "https://vi.ramirinko.top/assets/logos/californiaAlmonds__OpenScarlett.png",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 107,
+      "summary": "启动链路与性能大幅推进（36 处阻塞清空、4K 360+ 帧），但大型 3A 画面仍是黑的。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "C++20",
+        "MIT",
+        "779/779 解码",
+        "真实显卡验证"
+      ],
+      "release": {
+        "tag": "v0.6.0-alpha",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/californiaAlmonds/OpenScarlett/releases/tag/v0.6.0-alpha",
+        "assets": [
+          {
+            "name": "OpenScarlett-v0.6.0-alpha-win64.zip",
+            "size": 28013858,
+            "url": "https://github.com/californiaAlmonds/OpenScarlett/releases/download/v0.6.0-alpha/OpenScarlett-v0.6.0-alpha-win64.zip",
+            "kind": "zip"
+          },
+          {
+            "name": "OpenScarlett-v0.6.0-alpha-win64.zip.sha256",
+            "size": 103,
+            "url": "https://github.com/californiaAlmonds/OpenScarlett/releases/download/v0.6.0-alpha/OpenScarlett-v0.6.0-alpha-win64.zip.sha256",
+            "kind": "other"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/californiaalmonds-openscarlett",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "zip 布局实测（156 项，顶层目录 OpenScarlett-v0.6.0-alpha-win64/）：OpenScarlettLauncher.exe(693248) + openscarlett.exe(2112512) + openscarlett_hook.dll(670208) + 一整套 GDK 运行时替身（d3d12_xs.dll、dstorage_xs.dll、kernelx.dll、hix_xs.dll、mfplat_xs.dll、Bink2Scarlett.dll、AcpHal.dll、libHttpClient.GDK.dll 等）+ 自带 dxc.exe/dxcompiler.dll/dxil.dll + gdk_*.exe 示例 + run_hardware_test.bat。解压任意位置即可。"
+      },
+      "launch": {
+        "exe": "OpenScarlett-v0.6.0-alpha-win64/openscarlett.exe",
+        "argsTemplate": [
+          "run",
+          "{gameExe}"
+        ],
+        "alwaysArgs": [],
+        "seriesArgs": [],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": false,
+        "cacheEnvKeys": [
+          "SCARLETT_CACHE_DIR"
+        ],
+        "verified": true,
+        "selfTest": false,
+        "notes": "OpenScarlettLauncher.exe 是图形外壳，命令行入口是 openscarlett.exe run <游戏主程序>。 实测 APC 注入后仍报 0xC0000135（缺 DLL），属于该端口对当前游戏版本的支持问题。"
+      },
+      "preload": null,
+      "params": [
+        {
+          "key": "selfTest",
+          "label": "启动时跑 60s 硬件自检",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "buildFromSource",
+          "label": "改用源码构建（需 VS2022 + Win10/11 SDK + Ninja）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom + expanded_assets + README raw(17 KB) + zip 中央目录解析"
+    },
+    {
+      "repo": "edupode/anyxboxseries",
+      "title": "AnyXboxSeries - GTA VI 启动研究",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/edupode/anyxboxseries",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 3,
+      "summary": "项目称 GTA VI 仍卡在启动前，缺少主程序文件。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "转译层",
+        "D3D12 桥接",
+        "GTA VI",
+        "AI 辅助"
+      ],
+      "release": {
+        "tag": "v0.4.0-preview.4",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/edupode/anyxboxseries/releases/tag/v0.4.0-preview.4",
+        "assets": [
+          {
+            "name": "AnyXboxSeries-v0.4.0-preview.4-win-x64.zip",
+            "size": 867883,
+            "url": "https://github.com/edupode/anyxboxseries/releases/download/v0.4.0-preview.4/AnyXboxSeries-v0.4.0-preview.4-win-x64.zip",
+            "kind": "zip"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/edupode-anyxboxseries",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "zip 布局实测：bin/wsx_bootstrap.exe(208384)、wsx_graphics_probe.exe、wsx_shader_probe.exe、wsx_startup_trace.exe、wsx_boot_graphics.dll、wsx_sample_game.dll、bin/d3d12_xs.dll(137216)，加 Start-SignalRun.cmd(305)、docs/*.md、tools/*.py（需 Python + DXC 的着色器工具）。解压即用，无需构建。"
+      },
+      "launch": {
+        "exe": "bin/wsx_bootstrap.exe",
+        "argsTemplate": [
+          "--build",
+          "{gameDir}"
+        ],
+        "alwaysArgs": [],
+        "seriesArgs": [],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": false,
+        "cacheEnvKeys": [],
+        "verified": true,
+        "selfTest": true,
+        "notes": "启动时把游戏包目录交给 wsx_bootstrap --build：它会读取 MicrosoftGame.Config、初始化 D3D12 设备、验证 d3d12_xs 根签名桥接并渲染一帧自检画面，然后退出。 注意：这个端口跑不了 GTA VI —— 上游 README 与 docs/COMPATIBILITY.md 都写明标题仍卡在启动前（游戏依赖 xmem.dll 等 6 个 Xbox 运行时 DLL，没有对应 shim，实测 wsx_startup_trace 启动游戏即 0xC0000135 STATUS_DLL_NOT_FOUND）。它只能验证转译工具链，想真正进游戏请用 VIctory / leonida / ScarlettPort。"
+      },
+      "preload": null,
+      "params": [
+        {
+          "key": "mode",
+          "label": "运行模式",
+          "type": "select",
+          "options": [
+            "sample",
+            "graphics-probe"
+          ],
+          "default": "sample",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "buildFolder",
+          "label": "Xbox build 文件夹（含 MicrosoftGame.Config）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "",
+          "note": ""
+        }
+      ],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom + expanded_assets + README raw(6 KB) + zip 中央目录解析"
+    },
+    {
+      "repo": "Dark3581/AnyBox",
+      "title": "AnyBox - 早期 GDK 兼容层",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；早期 GDK 兼容层，商业游戏未验证。",
+      "url": "https://github.com/Dark3581/AnyBox",
+      "logo": "",
+      "status": "reference",
+      "statusLabel": "",
+      "stars": 4,
+      "summary": "可跑通测试程序，新增 Vulkan 后端，商业游戏未验证。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "重链接",
+        "C++",
+        "GDK",
+        "Vulkan 后端"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/dark3581-anybox",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "rpatty-dev/PercyScarlett",
+      "title": "PercyScarlett - Rust 兼容层",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/rpatty-dev/PercyScarlett",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 50,
+      "summary": "Minecraft 主机版可玩；代号 TheBig6（原 GTA VI）已过片头与设置界面，卡在首段过场，无截图。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "Rust",
+        "MIT",
+        "GDK shim",
+        "Windows x64"
+      ],
+      "release": {
+        "tag": "v1.0.0",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/rpatty-dev/PercyScarlett/releases/tag/v1.0.0",
+        "assets": [
+          {
+            "name": "PercyScarlett_v1.0.0_runtime_Win64.zip",
+            "size": 6650477,
+            "url": "https://github.com/rpatty-dev/PercyScarlett/releases/download/v1.0.0/PercyScarlett_v1.0.0_runtime_Win64.zip",
+            "kind": "zip"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/rpatty-dev-percyscarlett",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "zip 布局实测（反斜杠路径）：PercyScarlett-runtime\\victory.exe(8118272)、play.bat(177)、PROLOGUE.md、CREDITS.md、LICENSE-runtime.txt、D3D12\\D3D12Core.dll、D3D12\\d3d12SDKLayers.dll。解压后整个 PercyScarlett-runtime 目录即可用，D3D12 文件夹必须与 victory.exe 同级。"
+      },
+      "launch": {
+        "exe": "PercyScarlett-runtime/victory.exe",
+        "argsTemplate": [
+          "run",
+          "{gameExe}",
+          "--execute",
+          {
+            "when": "seriesS",
+            "args": [
+              "--console",
+              "series-s"
+            ]
+          }
+        ],
+        "alwaysArgs": [],
+        "seriesArgs": [
+          "--console",
+          "series-s"
+        ],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": false,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ],
+        "verified": true,
+        "selfTest": false,
+        "notes": "这个版本只有 run 子命令，没有 play；它的 translate 需要 hash 列表而且不写缓存，所以不提供预编译。"
+      },
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom + expanded_assets + README raw + zip 中央目录解析"
+    },
+    {
+      "repo": "Freminet/ScarlettX",
+      "title": "ScarlettX - 可运行商业游戏的模拟器",
+      "family": "emulator",
+      "familyLabel": "模拟器",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；HLE 模拟器，可玩的两款游戏与 GTA VI 无直接关联。",
+      "url": "https://github.com/Freminet/ScarlettX",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 268,
+      "summary": "两款其他主机游戏已可玩，与 GTA VI 无直接关联。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "HLE 模拟器",
+        "C++",
+        "双标题可玩",
+        "DXR 光追"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/freminet-scarlettx",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "jadeowaowa/scarlett-layer",
+      "title": "Scarlett Layer - GDK 兼容层",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/jadeowaowa/scarlett-layer",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 46,
+      "summary": "官方示例可启动渲染，尚无商业游戏完整运行报告。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "兼容层",
+        "C++",
+        "Apache-2.0",
+        "RDNA2 oracle"
+      ],
+      "release": {
+        "tag": "v0.69.0-pre",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/jadeowaowa/scarlett-layer/releases/tag/v0.69.0-pre",
+        "assets": [
+          {
+            "name": "scarlett-layer-v0.69.0-pre-win64.zip",
+            "size": 2687044,
+            "url": "https://github.com/jadeowaowa/scarlett-layer/releases/download/v0.69.0-pre/scarlett-layer-v0.69.0-pre-win64.zip",
+            "kind": "zip"
+          },
+          {
+            "name": "scarlett-layer-v0.69.0-pre-win64.zip.sha256",
+            "size": 104,
+            "url": "https://github.com/jadeowaowa/scarlett-layer/releases/download/v0.69.0-pre/scarlett-layer-v0.69.0-pre-win64.zip.sha256",
+            "kind": "other"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/jadeowaowa-scarlett-layer",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "zip 布局实测（反斜杠）：根 loader.exe(1350144)、scarlett_hook.dll(1211392)、scarlett_studio.exe(1492480，GUI)、README.txt、shims\\{AcpHal,d3d12_xs,dstorage_xs,gameinput,kernelx,libHttpClient,libHttpClient.GDK,pixevt,xaudio2_9,XCurl,xgameruntime,xg_xs,xmem}.dll、titles\\{dummy_title,scarlett_3d_demo,scarlett_tests}。只接受未加密的 x64 PE32+，不解密 XVD/XVC、无 DRM 绕过。"
+      },
+      "launch": {
+        "exe": "loader.exe",
+        "argsTemplate": [
+          "{gameExe}"
+        ],
+        "alwaysArgs": [],
+        "seriesArgs": [],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": false,
+        "cacheEnvKeys": [
+          "SCARLETT_CACHE_DIR"
+        ],
+        "verified": true,
+        "selfTest": false,
+        "notes": "scarlett_studio.exe 是图形工作室，真正加载游戏的是 loader.exe <游戏主程序>。 实测注入后仍报 0xC0000135（缺 DLL），属于该端口对当前游戏版本的支持问题。"
+      },
+      "preload": null,
+      "params": [
+        {
+          "key": "target",
+          "label": "目标 exe（未加密 x64 PE32+）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "warp",
+          "label": "使用 WARP 软件渲染（测试用）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "SCARLETT_USE_WARP",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom + expanded_assets + README raw(13 KB) + zip 中央目录解析"
+    },
+    {
+      "repo": "boykopovar/AnyPS5",
+      "title": "AnyPS5 - PS5 程序重链接工具",
+      "family": "research",
+      "familyLabel": "研究 / 调试工具",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "最新 tag v0.1.6 无 asset；v0.1.5 的 25 个 asset 是 PS5 程序重链接工具链（relinker.exe、prx-*.zip、web UI、headers、文档），不是 GTA VI 运行器——GTA VI 本体未运行。",
+      "url": "https://github.com/boykopovar/AnyPS5",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 63178,
+      "summary": "把 PS5 程序转为电脑原生格式，GTA VI 本体未运行。",
+      "tags": [
+        "PS5",
+        "Windows"
+      ],
+      "release": {
+        "tag": "v0.1.5",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/boykopovar/AnyPS5/releases/tag/v0.1.5",
+        "assets": [
+          {
+            "name": "relinker-v0.1.5.exe",
+            "size": 1048576,
+            "url": "https://github.com/boykopovar/AnyPS5/releases/download/v0.1.5/relinker-v0.1.5.exe",
+            "kind": "exe"
+          },
+          {
+            "name": "prx-windows-v0.1.5.zip",
+            "size": 1048576,
+            "url": "https://github.com/boykopovar/AnyPS5/releases/download/v0.1.5/prx-windows-v0.1.5.zip",
+            "kind": "zip"
+          },
+          {
+            "name": "prx-windows-unpatched-v0.1.5.zip",
+            "size": 1048576,
+            "url": "https://github.com/boykopovar/AnyPS5/releases/download/v0.1.5/prx-windows-unpatched-v0.1.5.zip",
+            "kind": "zip"
+          },
+          {
+            "name": "web-v0.1.5.zip",
+            "size": 1048576,
+            "url": "https://github.com/boykopovar/AnyPS5/releases/download/v0.1.5/web-v0.1.5.zip",
+            "kind": "zip"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/boykopovar-anyps5",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "工具链：把 PS5 程序转成电脑原生格式（relinker + prx 运行时 + 浏览器 UI）。与 GTA VI Xbox 构建无关。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom + expanded_assets（最新 v0.1.6 为空，回退 v0.1.5 得 25 个 asset）"
+    },
+    {
+      "repo": "xcl-dev/xcl",
+      "title": "XCL - Xbox Series 兼容层",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物（Xbox Series 兼容层，README 有完整源码构建与 CLI 说明）；零售 Minecraft/Unicorn Overlord 可玩，GTA VI 只到菜单。",
+      "url": "https://github.com/xcl-dev/xcl",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 8819,
+      "summary": "零售版 Minecraft、Unicorn Overlord 可玩；一款较新大作能显示菜单，尚未进入游戏。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "Rust",
+        "GDK 兼容层",
+        "无 CPU 模拟",
+        "370+ 测试"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/xcl-dev-xcl",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "Marvisak/VIctory",
+      "title": "VIctory - GTA VI 原生运行实验",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物，只能源码构建（上游主线）。构建后 `target\\release\\victory.exe run <game exe> --execute`，翻译/预热用 `translate --cache --pipelines <game>\\shaders.rpf ...`。",
+      "url": "https://github.com/Marvisak/VIctory",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 14223,
+      "summary": "VIctory 上游主线：在 Windows + RX 6700 XT 上启动、过场到序章任务，画面完整显示（贴图与光照的人物、建筑、天空、景深），约 1 帧；仍缺光追阴影、间接光与部分几何。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "Rust",
+        "GPL-3.0",
+        "兼容层",
+        "已进世界"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/marvisak-victory",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "需要 Rust（rustup 装 pinned toolchain）+ MSVC C++ build tools + Windows SDK；构建产物 target\\release\\victory.exe，然后按 README 的 play 脚本启动。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（无 release 或 0 asset）+ README raw"
+    },
+    {
+      "repo": "fxceless/victory-fork",
+      "title": "victory-fork - VIctory 的渲染强化分支",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物，只能源码构建；README 的 quickstart 也要求自己下 victory.exe 或构建。",
+      "url": "https://github.com/fxceless/victory-fork",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 3390,
+      "summary": "VIctory 的进行中分支：序章能渲染、角色可控，2–4 帧，阴影区域仍全黑。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "GPL-3.0",
+        "VIctory 分支",
+        "着色器补译",
+        "光追(实验)"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/fxceless-victory-fork",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "需要 Rust（rustup 装 pinned toolchain）+ MSVC C++ build tools + Windows SDK；构建产物 target\\release\\victory.exe，然后按 README 的 play 脚本启动。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（无 release 或 0 asset）+ README raw"
+    },
+    {
+      "repo": "LooperSalty/AnyXboxX",
+      "title": "AnyXboxX",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/LooperSalty/AnyXboxX",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 571,
+      "summary": "面向 Xbox Series 的兼容层，已报告 GDK 自带样例运行。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": {
+        "tag": "launcher-v0.3.1",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/LooperSalty/AnyXboxX/releases/tag/launcher-v0.3.1",
+        "assets": [
+          {
+            "name": "anyxboxx-launcher.exe",
+            "size": 13002342,
+            "url": "https://github.com/LooperSalty/AnyXboxX/releases/download/launcher-v0.3.1/anyxboxx-launcher.exe",
+            "kind": "exe"
+          },
+          {
+            "name": "anyxboxx-launcher.exe.sha256",
+            "size": 88,
+            "url": "https://github.com/LooperSalty/AnyXboxX/releases/download/launcher-v0.3.1/anyxboxx-launcher.exe.sha256",
+            "kind": "other"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "single-exe",
+        "targetSubdir": "ports/loopersalty-anyxboxx",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "单个 anyxboxx-launcher.exe（约 12.4 MB）。README 要求把它放进仓库 clone 目录（或自建）后双击；首次运行会自行构建 VIctory 并预热 shader 缓存，因此第一次很慢、第二次起才代表真实速度。"
+      },
+      "launch": {
+        "exe": "anyxboxx-launcher.exe",
+        "argsTemplate": [],
+        "alwaysArgs": [],
+        "seriesArgs": [],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": true,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ],
+        "verified": true,
+        "selfTest": false,
+        "notes": "只发布启动器外壳，必须放在自己的源码仓库（clone）里；启动器的「clone 目录」卡片可以选文件夹或解压 zip，选定后会通过 ANYXBOXX_REPO 告诉它仓库在哪。 该端口只提供图形界面：启动器会把游戏目录与缓存路径通过环境变量传进去，其余参数请在它自己的窗口里调整。 clone 里有编译好的引擎时，启动器会直接运行它，不用再点外壳里的 PLAY。"
+      },
+      "preload": null,
+      "params": [
+        {
+          "key": "gameDir",
+          "label": "游戏目录（含 game_scarlett_master.exe）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "prewarm",
+          "label": "首次运行自动预热着色器",
+          "type": "bool",
+          "options": [],
+          "default": true,
+          "env": "",
+          "note": ""
+        }
+      ],
+      "env": {
+        "VICTORY_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom + expanded_assets + README raw(10 KB)"
+    },
+    {
+      "repo": "Zettrox/ztrx",
+      "title": "ztrx - 面向 NVIDIA 的 GTA VI 运行时",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：仓库已删除（自述在 RTX 3050 跑进序章的 NVIDIA 运行时）。",
+      "url": "https://github.com/Zettrox/ztrx",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 0,
+      "summary": "自述在 RTX 3050 上把 Xbox Series 版 GTA VI 跑进序章，可玩到追船段落，单次 1 小时 30 分不崩溃；世界内 1–3 帧，阴影区域仍全黑。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "NVIDIA",
+        "DXIL",
+        "雾/阴影待修",
+        "自述"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/zettrox-ztrx",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "VICTORY_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "uiliannn/VItoriaBr",
+      "title": "VItoriaBr - 葡语社区的 VIctory 延续分支",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物，VIctory + victory-fork 渲染改进的葡语社区分支，只能源码构建。",
+      "url": "https://github.com/uiliannn/VItoriaBr",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 250,
+      "summary": "基于 VIctory、并入 victory-fork 的渲染改进；自述在 RTX 5060 Ti 上已渲染 3D 世界与序章，约 3 帧，阴影区仍暗。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "葡萄牙语",
+        "VIctory 分支",
+        "RTX 5060 Ti",
+        "自述"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/uiliannn-vitoriabr",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "需要 Rust（rustup 装 pinned toolchain）+ MSVC C++ build tools + Windows SDK；构建产物 target\\release\\victory.exe，然后按 README 的 play 脚本启动。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（无 release 或 0 asset）+ README raw"
+    },
+    {
+      "repo": "sammwyy/xvalkyrie",
+      "title": "XValkyrie",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/sammwyy/xvalkyrie",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 242,
+      "summary": "Xbox Series 兼容层，报告样例出图及两款零售游戏可运行。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": {
+        "tag": "0.1.0",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/sammwyy/xvalkyrie/releases/tag/0.1.0",
+        "assets": [
+          {
+            "name": "XValkyrie-Win-x86_64-Portable.zip",
+            "size": 18315966,
+            "url": "https://github.com/sammwyy/xvalkyrie/releases/download/0.1.0/XValkyrie-Win-x86_64-Portable.zip",
+            "kind": "zip"
+          },
+          {
+            "name": "XValkyrie-Win-x86_64.msi",
+            "size": 14680064,
+            "url": "https://github.com/sammwyy/xvalkyrie/releases/download/0.1.0/XValkyrie-Win-x86_64.msi",
+            "kind": "other"
+          },
+          {
+            "name": "XValkyrie-Linux-x86_64-Portable.tar.gz",
+            "size": 3145728,
+            "url": "https://github.com/sammwyy/xvalkyrie/releases/download/0.1.0/XValkyrie-Linux-x86_64-Portable.tar.gz",
+            "kind": "tar.gz"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/sammwyy-xvalkyrie",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "zip 布局实测：根 xvalkyrie.exe(2764288，launcher)、xvboot.exe(5975040，离线 inspection/shader CLI)、dxcompiler.dll(17837088)、dxil.dll(1494048)、D3D12\\D3D12Core.dll(4874024)、vulkan\\{d3d11.dll,d3d12.dll,d3d12core.dll,dxgi.dll}、README.md、LICENSE、THIRD-PARTY.md。是转译层不是模拟器：exec 在 xvboot 进程里无沙箱运行 title 代码。"
+      },
+      "launch": {
+        "exe": "xvalkyrie.exe",
+        "argsTemplate": [
+          "{gameExe}"
+        ],
+        "alwaysArgs": [],
+        "seriesArgs": [],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": false,
+        "cacheEnvKeys": [],
+        "verified": true,
+        "selfTest": false,
+        "notes": "游戏主程序作为位置参数传入：xvalkyrie.exe <游戏主程序>。"
+      },
+      "preload": null,
+      "params": [
+        {
+          "key": "consoleModel",
+          "label": "伪装的 console 型号",
+          "type": "select",
+          "options": [
+            "series-x",
+            "series-s",
+            "one-x",
+            "one-s"
+          ],
+          "default": "series-x",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "shaderCorpus",
+          "label": "启动前编译着色器语料",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom + expanded_assets + README raw(15 KB) + zip 中央目录解析"
+    },
+    {
+      "repo": "p-portela/SCARAB",
+      "title": "SCARAB",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "5 个 release tag 全部 0 asset，纯源码原型（加载与图形接口刚搭起来）。",
+      "url": "https://github.com/p-portela/SCARAB",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 2,
+      "summary": "Xbox Series 兼容层原型，初步搭建加载和图形接口。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": {
+        "tag": "v0.5.0",
+        "name": "v0.5.0 -- every import binds, and the TLS fixup is proven",
+        "publishedAt": "2026-11-28T19:29:07Z",
+        "page": "https://github.com/p-portela/SCARAB/releases/tag/v0.5.0",
+        "assets": []
+      },
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/p-portela-scarab",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "早期原型，无可运行产物。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom + expanded_assets（5 个 tag 均 0 asset）"
+    },
+    {
+      "repo": "zohaiblazuli/GrandTheftXbox",
+      "title": "GrandTheftXbox",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：仓库已删除；早期兼容层计划。",
+      "url": "https://github.com/zohaiblazuli/GrandTheftXbox",
+      "logo": "",
+      "status": "reference",
+      "statusLabel": "",
+      "stars": 0,
+      "summary": "面向 Xbox One 与 Series 的早期兼容层计划。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/zohaiblazuli-grandtheftxbox",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "ProhorovIlja/NativeX-Runtime",
+      "title": "Scarlett Windows Compat",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；Game Core on Windows 的研究原型。",
+      "url": "https://github.com/ProhorovIlja/NativeX-Runtime",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 3,
+      "summary": "用自建程序研究 Game Core 在 Windows 上的加载、内存、图形和输入。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/prohorovilja-nativex-runtime",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "Hylanderry/DedSec",
+      "title": "DedSec",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；适配原型，PortWatch 指出部分文件与 Leonida 相同。",
+      "url": "https://github.com/Hylanderry/DedSec",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 17,
+      "summary": "面向 GTA VI 的适配原型。PortWatch 指出部分文件与 Leonida 相同。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/hylanderry-dedsec",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "ljm-233/Xbgtasix",
+      "title": "Xbgtasix",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；运行库/图形接口兼容层原型。",
+      "url": "https://github.com/ljm-233/Xbgtasix",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 5,
+      "summary": "Xbox 运行库和图形接口的兼容层原型，附格式研究笔记。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/ljm-233-xbgtasix",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "anrq0/SeriesX-Emulator",
+      "title": "SeriesX Emulator",
+      "family": "emulator",
+      "familyLabel": "模拟器",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：仓库已删除；解释器型模拟器原型。",
+      "url": "https://github.com/anrq0/SeriesX-Emulator",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 4,
+      "summary": "使用解释器的 C++ Xbox Series 模拟器原型。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/anrq0-seriesx-emulator",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "SSTGxf/ScarlettCompat",
+      "title": "GTA6-COMPAT-LAYER (ScarlettCompat)",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；加载器 + 少量运行库函数的原型。",
+      "url": "https://github.com/SSTGxf/ScarlettCompat",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 9,
+      "summary": "Xbox Series 兼容层原型，包含加载器和少量运行库函数。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/sstgxf-scarlettcompat",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "JPTuba9/xlaunch-vi",
+      "title": "XlaunchVI",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：仓库已删除。",
+      "url": "https://github.com/JPTuba9/xlaunch-vi",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 0,
+      "summary": "C++ 兼容层，包含加载器、Direct3D 12 后端与着色器测试。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/jptuba9-xlaunch-vi",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "OpenCommunityEdition/OpenScarlett",
+      "title": "OpenScarlett (Community Edition)",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物（独立社区版），需源码构建。",
+      "url": "https://github.com/OpenCommunityEdition/OpenScarlett",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 100,
+      "summary": "独立的 OpenScarlett 社区版，提供 Xbox Series 运行库和 Direct3D 12 适配。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/opencommunityedition-openscarlett",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "ThatRecompDev/five-star-recomp",
+      "title": "Five Star Recomp",
+      "family": "recomp",
+      "familyLabel": "静态重编译",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；项目方称可显示片头并响应设置界面输入。",
+      "url": "https://github.com/ThatRecompDev/five-star-recomp",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 234,
+      "summary": "项目方称 GTA VI 可显示片头并响应首次设置界面的脚本输入。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/thatrecompdev-five-star-recomp",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "LEONIDA_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "Kajcsi/G6Recomp",
+      "title": "G6Recomp",
+      "family": "recomp",
+      "familyLabel": "静态重编译",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；研究加载与运行库的 C++ 原型。",
+      "url": "https://github.com/Kajcsi/G6Recomp",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 16,
+      "summary": "研究 GTA VI 加载和运行库的 C++ 原型。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/kajcsi-g6recomp",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "LEONIDA_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "OnlyMoisties/GTA6-BootTest",
+      "title": "GTA6-BootTest",
+      "family": "research",
+      "familyLabel": "研究 / 调试工具",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/OnlyMoisties/GTA6-BootTest",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 46,
+      "summary": "项目方称可让 GTA VI 本体在 Windows 上执行到帧循环。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": {
+        "tag": "v0.1.0",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/OnlyMoisties/GTA6-BootTest/releases/tag/v0.1.0",
+        "assets": [
+          {
+            "name": "GTA6-BootTest-v0.1.0-win64.zip",
+            "size": 656384,
+            "url": "https://github.com/OnlyMoisties/GTA6-BootTest/releases/download/v0.1.0/GTA6-BootTest-v0.1.0-win64.zip",
+            "kind": "zip"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/onlymoisties-gta6-boottest",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "zip 布局实测：GTA6-BootTest/bin/harness.exe(175616) + bin/stubs/{AcpHal,XCRDAPI,chad,d3d12_xs,xapu,xg_xs,xmem}.dll + run.bat + go.ps1 + README.md + REPORT.md。占位 DLL 与调试器 harness，让 game_scarlett_master.exe 跑到帧循环；仓库不含任何游戏代码/数据。"
+      },
+      "launch": {
+        "exe": "GTA6-BootTest/go.ps1",
+        "argsTemplate": [
+          "-Game",
+          "{gameExe}",
+          "-NoBuild"
+        ],
+        "alwaysArgs": [],
+        "seriesArgs": [],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": false,
+        "cacheEnvKeys": [],
+        "verified": true,
+        "selfTest": false,
+        "notes": "harness.exe 需要 6 个位置参数，直接用 go.ps1 -Game <游戏主程序> -NoBuild 更稳妥。"
+      },
+      "preload": null,
+      "params": [
+        {
+          "key": "gameExe",
+          "label": "game_scarlett_master.exe 路径",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "timeout",
+          "label": "超时（秒）",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 600,
+          "step": 30,
+          "default": 120,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "windowed",
+          "label": "窗口模式",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "GTA6_WINDOWED",
+          "note": ""
+        },
+        {
+          "key": "gpuMem",
+          "label": "启用真实 GPU 内存池",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "GTA6_GPUMEM",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加 GTA6_* 开关",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "GTA6_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom + expanded_assets + README raw(5 KB) + zip 中央目录解析"
+    },
+    {
+      "repo": "luizwidmer/palmetto",
+      "title": "Palmetto",
+      "family": "recomp",
+      "familyLabel": "静态重编译",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；延续 Leonida 部分研究的独立仓库。",
+      "url": "https://github.com/luizwidmer/palmetto",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 21,
+      "summary": "延续 Leonida 部分研究的独立仓库，报告 GTA VI 程序进入渲染调用。",
+      "tags": [
+        "Xbox",
+        "Windows"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/luizwidmer-palmetto",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "LEONIDA_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "7jycwjmbfn-eng/scenegate-vi",
+      "title": "SceneGate VI - Windows 首场景加载研究",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：仓库已删除（Windows Vulkan 首场景加载研究）。",
+      "url": "https://github.com/7jycwjmbfn-eng/scenegate-vi",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 0,
+      "summary": "Windows Vulkan 兼容层研究已从开场、设置和故事模式加载推进到首个场景几何计算；最新公开运行在 BVH 构建处停住，玩家尚未接管。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "Vulkan",
+        "首场景",
+        "加载器",
+        "GTA VI"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/7jycwjmbfn-eng-scenegate-vi",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "rcx2135/proton-scarlett",
+      "title": "scarlett-proton - Linux 首帧兼容研究",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：仓库已删除（Linux/Proton 首帧研究）。",
+      "url": "https://github.com/rcx2135/proton-scarlett",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 0,
+      "summary": "Proton 分支为 Xbox Series 程序补齐 Linux 侧主机接口；GTA VI 已在 AMD 与 RTX 3070 实验中显示首张启动画面，尚未到菜单或游戏。",
+      "tags": [
+        "Xbox",
+        "Linux",
+        "Proton",
+        "Vulkan",
+        "首帧",
+        "GTA VI"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/rcx2135-proton-scarlett",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "DesignWithTommy/Neonbridge",
+      "title": "Neonbridge - Windows GTA VI 兼容层",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/DesignWithTommy/Neonbridge",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 46,
+      "summary": "Windows 原生运行实验可通过开场、玩家选择和菜单/加载阶段并进入首个任务；当前画面为黑，运行数分钟后仍有显存超预算和设备丢失。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "D3D12",
+        "Rust",
+        "原生运行",
+        "GTA VI"
+      ],
+      "release": {
+        "tag": "v0.4.14",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/DesignWithTommy/i95-GTA6-PC-Launcher/releases/tag/v0.4.14",
+        "assets": [
+          {
+            "name": "i95-0.4.14.zip",
+            "size": 18070045,
+            "url": "https://github.com/DesignWithTommy/i95-GTA6-PC-Launcher/releases/download/v0.4.14/i95-0.4.14.zip",
+            "kind": "zip"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/designwithtommy-neonbridge",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库已改名为 DesignWithTommy/i95-GTA6-PC-Launcher。zip 布局实测（反斜杠，顶层 i95\\）：i95\\i95.exe(4698624，launcher)、README.md、README.txt、splash.bmp、CREDITS.md、LICENSE、i95\\neonbridge-own\\{AcpHal,chad,d3d12_xs,dxcompiler,dxcompiler_xs,dxil,GameInput,tuxbox_xhttp,xapu,XboxBvhBuilder,XCRDAPI,xgameruntime,xg_xs,xmem}.dll + xshader.exe、i95\\vendor\\{altracing,amd,amd4k}\\（每个含 NEONBRIDGE.toml、UPSTREAM、VENDORED.md）。注意这是 launcher 而不是 runtime：i95.exe 会在本机从源码构建每个 runtime（Rust，pin 到具体 commit），不下载别人编译的 exe，因此首次部署慢且需要 Rust 工具链。"
+      },
+      "launch": {
+        "exe": "i95/i95.exe",
+        "argsTemplate": [],
+        "alwaysArgs": [],
+        "seriesArgs": [],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": true,
+        "cacheEnvKeys": [],
+        "verified": true,
+        "selfTest": false,
+        "notes": "图形界面端口，游戏目录通过环境变量传入；首次启动会自己下载依赖，网络不通时会一直转圈。 该端口只提供图形界面：启动器会把游戏目录与缓存路径通过环境变量传进去，其余参数请在它自己的窗口里调整。 它自己访问 GitHub，网络需要能通；启动器现在会先直连、失败再走系统代理。"
+      },
+      "preload": null,
+      "params": [
+        {
+          "key": "preset",
+          "label": "显存/主机预设",
+          "type": "select",
+          "options": [
+            "auto",
+            "8gb",
+            "series_s",
+            "series_x"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "runtime",
+          "label": "runtime 选择",
+          "type": "select",
+          "options": [
+            "neonbridge-own",
+            "altracing",
+            "amd",
+            "amd4k"
+          ],
+          "default": "neonbridge-own",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "saveRunLog",
+          "label": "保存运行日志",
+          "type": "bool",
+          "options": [],
+          "default": true,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加 KEY=VALUE 设置",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "",
+          "note": ""
+        }
+      ],
+      "env": {
+        "VICTORY_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom + expanded_assets + README raw(6 KB) + zip 中央目录解析；改名见 releases 页重定向"
+    },
+    {
+      "repo": "paveledits/ScarlettMac",
+      "title": "Scarlett Relay - Apple Silicon GTA VI 兼容实验",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物，且面向 macOS/Apple Silicon（本机 Windows 无法部署）。",
+      "url": "https://github.com/paveledits/ScarlettMac",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 57,
+      "summary": "基于 XCL 的 Apple Silicon/CrossOver 兼容实验；GTA VI 已通过离线启动、片头、设置菜单和世界加载，实测仍停在加载画面。",
+      "tags": [
+        "Xbox",
+        "macOS",
+        "Apple Silicon",
+        "CrossOver",
+        "D3DMetal",
+        "GTA VI"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/paveledits-scarlettmac",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "Belobug/VIctory-Belobug-AMD",
+      "title": "VIctory-Belobug-AMD - 面向 Radeon 的 VIctory 分支",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：账号因 GitHub ToS 被移除，仓库消失；AMD 向 VIctory 分支。",
+      "url": "https://github.com/Belobug/VIctory-Belobug-AMD",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 4026,
+      "summary": "基于 VIctory、专为 AMD Radeon 调的分支：世界带光照与贴图渲染（人、车、植被、水面、天空、远景树木），世界内 3–5 帧；光追间接光未运行、常量补光过强把阴影冲淡，游戏内手机一开世界变黑。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "AMD",
+        "VIctory 分支",
+        "DXIL",
+        "自述"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/belobug-victory-belobug-amd",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "VICTORY_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "Steinkoloss/port-of-the-americas",
+      "title": "Port of the Americas - Linux/Proton 兼容层",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：仓库已删除（Linux/Proton + vkd3d-proton）。",
+      "url": "https://github.com/Steinkoloss/port-of-the-americas",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 16,
+      "summary": "在 Linux + Proton（vkd3d-proton）上运行 GTA VI 的 Xbox Series exe：exe 跑通、4K 星标画面、主菜单与加载画面都对上，但世界仍画成黑的。",
+      "tags": [
+        "Xbox",
+        "Linux",
+        "Proton",
+        "vkd3d-proton",
+        "兼容层"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/steinkoloss-port-of-the-americas",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "DexNom/VIctory",
+      "title": "DexNom RayTime - Radeon 向 VIctory 分支（光追与 FSR 4K 基线）",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；README 提到 fresh public download 但 GitHub 上没有 asset，需源码构建（另需 VC++ x64 redist）。",
+      "url": "https://github.com/DexNom/VIctory",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 1604,
+      "summary": "基于 VIctory 的 AMD 分支，现已更名为 DexNom RayTime：开放世界可跑到任务，FSR Quality 4K 档以 2560×1440 渲染再输出 3840×2160 并开光追；开光追的 City 场景实测约 1.1–1.3 帧，室内无光追 3.5–4 帧，仍有门洞过曝与人物剪影。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "AMD",
+        "Radeon",
+        "光追",
+        "VIctory 分支",
+        "第三方复核"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/dexnom-victory",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "需要 Rust（rustup 装 pinned toolchain）+ MSVC C++ build tools + Windows SDK；构建产物 target\\release\\victory.exe，然后按 README 的 play 脚本启动。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（无 release 或 0 asset）+ README raw"
+    },
+    {
+      "repo": "ka1qux/BRVIctory-ka1qux",
+      "title": "BRVIctory-ka1qux - Radeon 向 victory-fork 分支（光追默认开启）",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物，victory-fork 的 AMD 分支（默认开光追），只能源码构建。",
+      "url": "https://github.com/ka1qux/BRVIctory-ka1qux",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 135,
+      "summary": "victory-fork 的 AMD 分支：在 RX 7800 XT 上把世界画出来并默认开启游戏自身的光追光照；开放世界街道约 2.4 帧，最近 50 次运行（4–25 分钟）无崩溃无掉卡。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "AMD",
+        "Radeon",
+        "光追",
+        "victory-fork 分支",
+        "自述"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/ka1qux-brvictory-ka1qux",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "需要 Rust（rustup 装 pinned toolchain）+ MSVC C++ build tools + Windows SDK；构建产物 target\\release\\victory.exe，然后按 README 的 play 脚本启动。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（无 release 或 0 asset）+ README raw"
+    },
+    {
+      "repo": "realblastex/flamingo",
+      "title": "Flamingo - victory-fork 的 RTX 4070 分支",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "该 release 只上传了 3 张截图 PNG（flamingo-512.png / prologue-window.png / stats-overlay.png），没有任何可执行产物；README 只有构建说明。",
+      "url": "https://github.com/realblastex/flamingo",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 54,
+      "summary": "victory-fork 的分支，按 RX 4070 调：首个可操作场景约 14 帧（转身面向房间 9–12 帧），但脸部有抖动图案、眼睛发白、部分几何缺失。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "NVIDIA",
+        "RTX 4070",
+        "Series S",
+        "victory-fork 分支",
+        "自述"
+      ],
+      "release": {
+        "tag": "progress-2026-11-25",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/realblastex/flamingo/releases/tag/progress-2026-11-25",
+        "assets": [
+          {
+            "name": "flamingo-512.png",
+            "size": 47616,
+            "url": "https://github.com/realblastex/flamingo/releases/download/progress-2026-11-25/flamingo-512.png",
+            "kind": "other"
+          },
+          {
+            "name": "prologue-window.png",
+            "size": 1447034,
+            "url": "https://github.com/realblastex/flamingo/releases/download/progress-2026-11-25/prologue-window.png",
+            "kind": "other"
+          },
+          {
+            "name": "stats-overlay.png",
+            "size": 6574,
+            "url": "https://github.com/realblastex/flamingo/releases/download/progress-2026-11-25/stats-overlay.png",
+            "kind": "other"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/realblastex-flamingo",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "victory-fork 的 RTX 4070 分支，只能 build-from-source。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "VICTORY_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom + expanded_assets（仅 3 个 PNG）"
+    },
+    {
+      "repo": "fablinoo/kelvaroq",
+      "title": "Kelvaroq - 独立 Xbox Series 兼容运行时（Rust，自带引擎 + 固定版本 Victory 渲染后端）",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/fablinoo/kelvaroq",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 588,
+      "summary": "独立的 Xbox Series X|S 兼容运行时（Rust 2024，包名 kelvaroq），**不是 Victory 的分支**：自带运行时，构建时拉取固定版本的 Victory 引擎并打渲染补丁作为渲染后端；用 Windows GetWriteWatch 追踪页面写入，避开 Victory 系逐字节比对 guest 内存的 113–195 MB/帧 回拷开销。序章在 RTX 5080、3840×2160 下 7–10 帧，画面可接受；世界阴影仍未修好，序章首幕（监狱画面）尚可。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "Rust",
+        "独立实现",
+        "GetWriteWatch",
+        "RTX 5080",
+        "4K",
+        "站长确认"
+      ],
+      "release": {
+        "tag": "v0.2.0",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/stellarr-studio/kelvaroq/releases/tag/v0.2.0",
+        "assets": [
+          {
+            "name": "Kelvaroq-0.2.0-windows-x64.zip",
+            "size": 31856767,
+            "url": "https://github.com/stellarr-studio/kelvaroq/releases/download/v0.2.0/Kelvaroq-0.2.0-windows-x64.zip",
+            "kind": "zip"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/fablinoo-kelvaroq",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库已改名为 stellarr-studio/kelvaroq（dashboard 仍写 fablinoo/kelvaroq）。zip 布局实测：根 Kelvaroq.exe(2645504，GUI)、kelvaroq-desktop.exe、kelvaroq-cli.exe、kelvaroq_simd.dll、native/kelvaroq-engine.exe(9234432)、native/build.json、sources/native.zip、notices/、RELEASE_NOTES.md、runtime/（内嵌 CPython 3.14 与 kelvaroq_reference 参考实现），共 253 项，约 30 MB。整包解压后运行 Kelvaroq.exe。"
+      },
+      "launch": {
+        "exe": "kelvaroq-cli.exe",
+        "argsTemplate": [
+          "play",
+          "{gameExe}",
+          {
+            "when": "seriesS",
+            "args": [
+              "--console",
+              "series-s"
+            ]
+          }
+        ],
+        "alwaysArgs": [],
+        "seriesArgs": [
+          "--console",
+          "series-s"
+        ],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": false,
+        "cacheEnvKeys": [],
+        "verified": true,
+        "selfTest": false,
+        "notes": "Kelvaroq.exe 是桌面工作区（把 play 当成文件路径），启动器用同目录的 kelvaroq-cli.exe play <游戏主程序>。"
+      },
+      "preload": null,
+      "params": [
+        {
+          "key": "render",
+          "label": "渲染 profile",
+          "type": "select",
+          "options": [
+            "default",
+            "experimental"
+          ],
+          "default": "default",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "monitor",
+          "label": "启动性能面板",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加 VICTORY_* 开关",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom + expanded_assets + README raw(43 KB) + zip 中央目录解析；改名见 README 与 atom 重定向"
+    },
+    {
+      "repo": "avatarmanz/VIctory-7900XTX",
+      "title": "VIctory-7900XTX - 面向 RDNA3 的 VIctory 分支（7900 XTX 提速）",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：账号被移除，仓库消失（RDNA3 向 VIctory 分支）。社区镜像见 notes.md。",
+      "url": "https://github.com/avatarmanz/VIctory-7900XTX",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 1924,
+      "summary": "7900 XTX 上的 VIctory 分支：开光追时 4K 输出按 1440p 绘制约 10 帧，关光追约 20 帧；阴影渲染明显出错、灯照房间亮度来回摆、移动物体光追结构部分损坏，画面质量不如 CGBJ，渲染三档只能算部分。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "AMD",
+        "RDNA3",
+        "7900 XTX",
+        "1440p",
+        "自述"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/avatarmanz-victory-7900xtx",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "VICTORY_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "RKouchoo/rdna4rage",
+      "title": "rdna4rage - 面向 RX 9070 XT 的 C++20 运行时",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：仓库已删除。",
+      "url": "https://github.com/RKouchoo/rdna4rage",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 0,
+      "summary": "C++20 运行时，把 Xbox Series X 标题接到 Windows x64 与 RX 9070 XT：已能进启动画面并通过 DXGI 呈现 3840×2160 帧，游戏内稳定渲染与帧率尚未验证。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "C++20",
+        "RX 9070 XT",
+        "D3D12",
+        "早期"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/rkouchoo-rdna4rage",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "x6j1ZiqfbxA3u12HVk/Project-Americas",
+      "title": "Project Americas - 在 Windows 11 上原生运行 Xbox Series 构建",
+      "family": "compat-layer",
+      "familyLabel": "Xbox 兼容层",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物；早期分里程碑项目，卡在 DirectStorage 等未实现服务。",
+      "url": "https://github.com/x6j1ZiqfbxA3u12HVk/Project-Americas",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 0,
+      "summary": "在 Windows 11 上原生运行 GTA VI 的 Xbox Series X|S 构建，自己实现主机库与 GPU 层；已完成 M1 与 M2 的内存与 XGameRuntime 核心，卡在 DirectStorage 等未实现的主机服务。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "原生运行",
+        "DirectStorage",
+        "分里程碑",
+        "早期"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/x6j1ziqfbxa3u12hvk-project-americas",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "SCARLETT_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "lucas-TagDev/VKarameloVI",
+      "title": "VKarameloVI - 面向 N 卡的多项目合并分支",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：仓库已删除（VIctory-NVIDIA + 7900XTX + VIctory 的合并分支）。",
+      "url": "https://github.com/lucas-TagDev/VKarameloVI",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 2,
+      "summary": "把 VIctory-NVIDIA、VIctory-7900XTX 与 VIctory 的成果合到一块的 N 卡分支：RTX 4060 Ti 上世界内 7–12 帧，Series S profile、半分辨率渲染，需先预热着色器。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "NVIDIA",
+        "RTX 4060 Ti",
+        "合并分支"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/lucas-tagdev-vkaramelovi",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "VICTORY_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "GiovannaSGuerrera/Victory-RTX2080",
+      "title": "Victory RTX 2080 - 面向 8GB N 卡的 Rust 运行时",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "有 release（checkpoint-jogavel-2026-11-25）但所有 tag 的 assets 均为 0，只有源码；需自己用 Rust 1.98.1 + MSVC + Windows SDK 构建。",
+      "url": "https://github.com/GiovannaSGuerrera/Victory-RTX2080",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 2,
+      "summary": "Rust 写的运行时，目标是在 RTX 2080 8GB 上跑 GTA VI：3D 场景已能看到人物、头发、衣服、建筑、植被与光照，用户称能操作；但重场景只有 0.3–2.5 帧，仍有崩溃与黑面。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "Rust",
+        "RTX 2080",
+        "8GB"
+      ],
+      "release": {
+        "tag": "checkpoint-jogavel-2026-11-25",
+        "name": "checkpoint-jogavel-2026-11-25",
+        "publishedAt": "2026-11-26T01:20:12Z",
+        "page": "https://github.com/GiovannaSGuerrera/Victory-RTX2080/releases/tag/checkpoint-jogavel-2026-11-25",
+        "assets": []
+      },
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/giovannasguerrera-victory-rtx2080",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "Rust release 构建（README 葡语）：Series S profile、1280x720 客户端区；重场景 0.3–2.5 fps，仍有崩溃/黑面/过曝。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（3 个 tag，assets 全 0）+ README raw(11 KB)"
+    },
+    {
+      "repo": "PastiiJay/klbf-lab",
+      "title": "KLBF Lab - 合并多分支的 Xbox Series 兼容实验室",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/PastiiJay/klbf-lab",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 370,
+      "summary": "把多个开源兼容层的修复合成一个经过测试的构建：在 RX 9070 XT 上从新游戏玩到第二主角的第一个任务并进入开放世界，序章站牢房约 7.3 帧、过场实机约 5.7 帧，77 分钟不崩；画面大体正确，仍有紫色偏色、部分人脸变形与水面问题。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "AMD",
+        "Radeon",
+        "GDK 兼容层",
+        "多分支合并",
+        "自述"
+      ],
+      "release": {
+        "tag": "v26.11.10",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/PastiiJay/klbf-lab/releases/tag/v26.11.10",
+        "assets": [
+          {
+            "name": "KLBF-Lab-win64.zip",
+            "size": 7621083,
+            "url": "https://github.com/PastiiJay/klbf-lab/releases/download/v26.11.10/KLBF-Lab-win64.zip",
+            "kind": "zip"
+          },
+          {
+            "name": "KLBF-Lab.zip",
+            "size": 7621083,
+            "url": "https://github.com/PastiiJay/klbf-lab/releases/download/v26.11.10/KLBF-Lab.zip",
+            "kind": "zip"
+          },
+          {
+            "name": "SHA256SUMS.txt",
+            "size": 785,
+            "url": "https://github.com/PastiiJay/klbf-lab/releases/download/v26.11.10/SHA256SUMS.txt",
+            "kind": "other"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/pastiijay-klbf-lab",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "zip 布局实测：根 KLBF Lab.exe(270336，GUI)、KLBF Lab.cmd（备用）、klbf-lab.ico、launch-options.json(199021)、launcher-menu.ps1(223592)、play.ps1(48308)、victory.exe(18715648)、VERSION、SHA256SUMS.txt、README.txt。解压任意位置后打开 \"KLBF Lab\" 文件夹双击 KLBF Lab.exe。首启会准备 shader（一次进度条）并自动下载官方组件（D3D12 Agility SDK、AMD FSR，对应卡还有 NVIDIA DLSS / Intel XeSS），逐文件校验；自带自动更新。"
+      },
+      "launch": {
+        "exe": "play.ps1",
+        "argsTemplate": [
+          "-Game",
+          "{gameDir}",
+          "-NoMenu"
+        ],
+        "alwaysArgs": [],
+        "seriesArgs": [],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": false,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ],
+        "verified": true,
+        "selfTest": false,
+        "notes": "KLBF 只允许从自己的启动脚本启动（它要先准备着色器与设置），所以走 play.ps1 -Game <游戏目录> -NoMenu。"
+      },
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "shaders",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "supportsMode": false,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ],
+        "env": {},
+        "notes": "KLBF 自带的 victory.exe 用 shaders 子命令预热它自己的缓存。"
+      },
+      "params": [
+        {
+          "key": "profile",
+          "label": "主机档位",
+          "type": "select",
+          "options": [
+            "series-s",
+            "series-x"
+          ],
+          "default": "series-x",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "上采样",
+          "type": "select",
+          "options": [
+            "off",
+            "quality",
+            "balanced",
+            "performance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": true,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加 VICTORY_* 开关",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom + expanded_assets + README raw(45 KB) + zip 中央目录解析"
+    },
+    {
+      "repo": "Linox-IDK/LNX-victory",
+      "title": "LNX-victory - 面向 8GB NVIDIA 卡的 victory-gta6 分支",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物，8GB N 卡调优分支，只能源码构建。",
+      "url": "https://github.com/Linox-IDK/LNX-victory",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 19,
+      "summary": "为 8GB 显存的 NVIDIA 卡调优的分支：在 RTX 5060 Ti 8GB、1080p、Series X profile 下进入监狱操场可走动，约 3.3–4.6 帧；纹理跳过开关真正生效，省下约 4GB 显存，光追结构能建但一开就崩。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "NVIDIA",
+        "8GB 显存",
+        "victory-gta6 分支",
+        "自述"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/linox-idk-lnx-victory",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "需要 Rust（rustup 装 pinned toolchain）+ MSVC C++ build tools + Windows SDK；构建产物 target\\release\\victory.exe，然后按 README 的 play 脚本启动。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（无 release 或 0 asset）+ README raw"
+    },
+    {
+      "repo": "zortos293/XSEmu",
+      "title": "XSEmu - 基于 XCL 的 Xbox Series 运行器与启动器",
+      "family": "emulator",
+      "familyLabel": "模拟器",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/zortos293/XSEmu",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 1220,
+      "summary": "把多个 XCL 系分支整合到一个 Windows 启动器：D3D12.X 转 D3D12、RDNA2 着色器转 DXIL，支持 N 卡与 A 卡不同 runner、着色器预编译、Series S/X 模式切换，并带实时帧率、帧时与内存监控。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "XCL",
+        "启动器",
+        "实验"
+      ],
+      "release": {
+        "tag": "v0.2.2",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/zortos293/XSEmu/releases/tag/v0.2.2",
+        "assets": [
+          {
+            "name": "XSEmu.exe",
+            "size": 21076377,
+            "url": "https://github.com/zortos293/XSEmu/releases/download/v0.2.2/XSEmu.exe",
+            "kind": "exe"
+          },
+          {
+            "name": "XSEmuCore-windows.zip",
+            "size": 15746209,
+            "url": "https://github.com/zortos293/XSEmu/releases/download/v0.2.2/XSEmuCore-windows.zip",
+            "kind": "zip"
+          },
+          {
+            "name": "XSEmuLauncher-windows.zip",
+            "size": 61661354,
+            "url": "https://github.com/zortos293/XSEmu/releases/download/v0.2.2/XSEmuLauncher-windows.zip",
+            "kind": "zip"
+          },
+          {
+            "name": "xsemu-manifest.json",
+            "size": 854,
+            "url": "https://github.com/zortos293/XSEmu/releases/download/v0.2.2/xsemu-manifest.json",
+            "kind": "other"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/zortos293-xsemu",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "zip 布局实测：XSEmuLauncher/bin/XSEmuLauncher.exe(2546176，Qt6 GUI) + XSEmuLauncher/bin/core/XSEmu.exe(21101568) + bin/core/{dxcompiler.dll,dxil.dll,version.json} + Qt6 运行时（Qt6Core/Gui/Network/Svg/Widgets.dll、platforms/qwindows.dll、styles/、imageformats/、iconengines/、networkinformation/、tls/、generic/）+ bin/vc_redist.x64.exe(25635768，随包提供 VC++ 运行库)。解压 58.8 MB 的 Launcher 包即可，已内含 Core，不必另下 15 MB 的 Core 包（Core 包仅适合自己接 CLI）。"
+      },
+      "launch": {
+        "exe": "XSEmu.exe",
+        "argsTemplate": [],
+        "alwaysArgs": [],
+        "seriesArgs": [],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": true,
+        "cacheEnvKeys": [],
+        "verified": true,
+        "selfTest": false,
+        "notes": "该仓库只发布 XSEmu.exe 一个图形程序（没有 XSEmuLauncher 目录），游戏目录通过环境变量传进去。 该端口只提供图形界面：启动器会把游戏目录与缓存路径通过环境变量传进去，其余参数请在它自己的窗口里调整。"
+      },
+      "preload": null,
+      "params": [
+        {
+          "key": "consoleMode",
+          "label": "主机档位",
+          "type": "select",
+          "options": [
+            "series-x",
+            "series-s"
+          ],
+          "default": "series-x",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "runner",
+          "label": "runner 选择",
+          "type": "select",
+          "options": [
+            "auto",
+            "nvidia",
+            "amd"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "precompile",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": true,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加 XCL_* 开关",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "XCL_*",
+          "note": ""
+        }
+      ],
+      "env": {
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom + expanded_assets + README raw(17 KB) + zip 中央目录解析"
+    },
+    {
+      "repo": "rorodev6/victory-nvidia-megafork",
+      "title": "Victory NVIDIA Megafork - 把多个 N 卡分支合并的整合线",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物，N 卡整合线，只能源码构建（Win10 需 Agility SDK 620 的 app-local 路径）。",
+      "url": "https://github.com/rorodev6/victory-nvidia-megafork",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 213,
+      "summary": "以 trustno1-coder 的 NVIDIA 分支为起点，合并 avatarmanz 的线程与内存改进、fxceless 的黑菜单与面部动画修复、以及 ZigZagBoi1 的渲染缩放与看门狗补丁；另附 Windows 10 的 D3D12 Agility SDK 构建路径。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "NVIDIA",
+        "合并分支",
+        "Win10 Agility SDK"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/rorodev6-victory-nvidia-megafork",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "需要 Rust（rustup 装 pinned toolchain）+ MSVC C++ build tools + Windows SDK；构建产物 target\\release\\victory.exe，然后按 README 的 play 脚本启动。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（无 release 或 0 asset）+ README raw"
+    },
+    {
+      "repo": "rorodev6/victory-megafork-amd",
+      "title": "Victory AMD Megafork - 面向 RDNA3 的整合线",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物，AMD/RDNA3 整合线，只能源码构建。",
+      "url": "https://github.com/rorodev6/victory-megafork-amd",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 65,
+      "summary": "与 N 卡那条并行的 AMD 整合分支，面向 RX 7900 XTX 与 RX 9070 XT，把 Marvisak、Belobug、DexNom、fxceless 等分支的改动合到一处，并带实验性的 FidelityFX 与纹理修复。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "AMD",
+        "RDNA3",
+        "合并分支"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/rorodev6-victory-megafork-amd",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "需要 Rust（rustup 装 pinned toolchain）+ MSVC C++ build tools + Windows SDK；构建产物 target\\release\\victory.exe，然后按 README 的 play 脚本启动。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（无 release 或 0 asset）+ README raw"
+    },
+    {
+      "repo": "Yaekai/victory-scarlett-3070",
+      "title": "victory-scarlett-3070 - 面向 8GB N 卡的 Scarlett 分支",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "atom 显示有 release 但 asset 数为 0，只能源码构建（分支 scarlett-fox，8GB N 卡调优）。",
+      "url": "https://github.com/Yaekai/victory-scarlett-3070",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 95,
+      "summary": "基于 Op-lite/victory-scarlett 的 N 卡分支，专为 8GB 显存调优：砍大贴图顶层 mip 省约 75% 贴图显存、修紫色偏色与植被错色、补水面体积光、加纹理回读线程与 60 帧间隔解锁。站长实测 9700X + 48GB + 5070 Ti：闪烁已修复，过场 40+、室内 30+、街道 15+。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "NVIDIA",
+        "8GB 显存",
+        "Scarlett 分支",
+        "预热"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/yaekai-victory-scarlett-3070",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "需要 Rust（rustup 装 pinned toolchain）+ MSVC C++ build tools + Windows SDK；构建产物 target\\release\\victory.exe，然后按 README 的 play 脚本启动。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（无 release 或 0 asset）+ README raw"
+    },
+    {
+      "repo": "Op-lite/victory-scarlett",
+      "title": "victory-scarlett - 把 Scarlett 本地分支并到 cool_fox 上的 N 卡整合",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "GitHub 404：仓库已删除（cool_fox f4b48ad 底座 + Scarlett 本地分支的 N 卡整合）。",
+      "url": "https://github.com/Op-lite/victory-scarlett",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 8,
+      "summary": "以 codec-d/cool_fox 的 f4b48ad 为底座、把 Scarlett 本地分支的工作并进去：内存模拟、流式加载、提交路径与多处视觉修复，并自带启动器与预编译脚本。在 9800X3D + 32GB + RTX 4080 SUPER、2560×1440 Series X 档下，手玩重场景（监狱操场 5,500–8,600 次绘制、开放世界）约 48–62 ms 一帧，即 16–21 帧。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "NVIDIA",
+        "RTX 4080 SUPER",
+        "着色器预编译",
+        "整合"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/op-lite-victory-scarlett",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "仓库不可达，无法部署。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "VICTORY_GAME_DIR": "{gameDir}",
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom 返回 404（仓库不存在/已删除）"
+    },
+    {
+      "repo": "trustno1-coder/VIctory-NVIDIA",
+      "title": "VIctory-NVIDIA - 面向 RTX 卡的 VIctory 调优分支（foxhound 底座）",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/trustno1-coder/VIctory-NVIDIA",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 7634,
+      "summary": "专为 NVIDIA RTX 卡调优的 VIctory 分支：把内存比较搬到显卡、逐项实测每个开关、并在 11-26 换到 foxhound 底座。同一批开场房间从 15–17 帧升到 26–30 帧，还是更高分辨率；并接上 DLSS 替代游戏自带上采样、支持最高 6 倍帧生成与可调 30 帧上限。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "NVIDIA",
+        "RTX 5070",
+        "DLSS",
+        "foxhound 底座"
+      ],
+      "release": {
+        "tag": "v2026.11.29.01",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/trustno1-coder/VIctory-NVIDIA/releases/tag/v2026.11.29.01",
+        "assets": [
+          {
+            "name": "victory.exe",
+            "size": 15833497,
+            "url": "https://github.com/trustno1-coder/VIctory-NVIDIA/releases/download/v2026.11.29.01/victory.exe",
+            "kind": "exe"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "single-exe",
+        "targetSubdir": "ports/trustno1-coder-victory-nvidia",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "单个未签名的 victory.exe（约 15 MB），直接复制到用户自有 dump 目录，与 game_scarlett_master.exe 同级即可双击运行。首次启动会询问是否从 NVIDIA GitHub 下载 DLSS/帧生成文件（约 70 MB，可拒绝）；Windows 10 上会询问是否取 D3D12 Agility SDK 的 D3D12Core.dll（约 22 MB，放进 exe 旁的 D3D12\\）。SmartScreen 会报未知发布者。"
+      },
+      "launch": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "play",
+          "{gameExe}",
+          "--res",
+          "{res}",
+          "--dlss",
+          "{dlss}",
+          {
+            "when": "framegen>0",
+            "args": [
+              "--framegen",
+              "{framegen}"
+            ]
+          },
+          {
+            "when": "fgType!=auto",
+            "args": [
+              "--fg-type",
+              "{fgType}"
+            ]
+          },
+          "--fps",
+          "{fps}",
+          {
+            "when": "seriesS",
+            "args": [
+              "--series-s"
+            ]
+          }
+        ],
+        "alwaysArgs": [],
+        "seriesArgs": [
+          "--series-s"
+        ],
+        "envParams": {
+          "VICTORY_DLSS_MODE": "{dlss}",
+          "VICTORY_FRAME_INTERVAL_US": "{fpsIntervalUs}"
+        },
+        "supportsSet": true,
+        "guiOnly": false,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ],
+        "verified": true,
+        "selfTest": false,
+        "notes": "victory.exe play <游戏主程序>：新版的完整命令行，画面参数走 --res/--dlss/--framegen。"
+      },
+      "preload": {
+        "exe": "victory.exe",
+        "argsTemplate": [
+          "shaders",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "supportsMode": false,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ],
+        "env": {},
+        "notes": "shaders <游戏目录> --jobs N：把着色器预翻译进 VICTORY_CACHE_DIR。"
+      },
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "dashboard runner 条目 + releases.atom + releases/expanded_assets 抓取 + README raw + 本机 CLI `victory.exe play --help` 实测"
+    },
+    {
+      "repo": "DoubleGhosty/cool_fox",
+      "title": "cool_fox - Xbox Series 兼容层与着色器翻译运行时",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/DoubleGhosty/cool_fox",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 1143,
+      "summary": "原 codec-d/cool_fox 的现役仓库，777 星、GPL-3.0：在 Windows D3D12 上原生执行 Xbox Series 的 x64 程序并翻译着色器，同时照顾 A 卡与 N 卡。自带 AMD/NVIDIA 两套启动器，支持自定义输出分辨率与渲染倍率、60/120 帧间隔、按需分配贴图 mip（最多省 3GB 显存）。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "GPL-3.0",
+        "着色器翻译",
+        "AMD/NVIDIA"
+      ],
+      "release": {
+        "tag": "v2026.11.29.02",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/DoubleGhosty/cool_fox/releases/tag/v2026.11.29.02",
+        "assets": [
+          {
+            "name": "cool_fox-windows-x64.zip",
+            "size": 4349768,
+            "url": "https://github.com/DoubleGhosty/cool_fox/releases/download/v2026.11.29.02/cool_fox-windows-x64.zip",
+            "kind": "zip"
+          },
+          {
+            "name": "cool_fox-windows-x64.zip.sha256",
+            "size": 90,
+            "url": "https://github.com/DoubleGhosty/cool_fox/releases/download/v2026.11.29.02/cool_fox-windows-x64.zip.sha256",
+            "kind": "other"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/doubleghosty-cool-fox",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "zip 内布局（HTTP Range 读中央目录实测，无需下载）：target/release/victory.exe(11731456) + Play-VIctory.cmd / Play-VIctory-4GB.cmd / Play-VIctory-AMD.cmd / Play-VIctory-RTX5070Ti.cmd + victory.example.toml + README.md + LICENSE。解压后把 victory.example.toml 复制为 victory.toml 并填 game_dir，或用 VICTORY_GAME_DIR。要求 Shader Model 6.6 + mesh shader 的 D3D12 显卡（Polaris/RX 580 不支持）。"
+      },
+      "launch": {
+        "exe": "target/release/victory.exe",
+        "argsTemplate": [
+          "run",
+          "{gameExe}",
+          "--execute",
+          {
+            "when": "seriesS",
+            "args": [
+              "--console",
+              "series-s"
+            ]
+          }
+        ],
+        "alwaysArgs": [],
+        "seriesArgs": [
+          "--console",
+          "series-s"
+        ],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": false,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ],
+        "verified": true,
+        "selfTest": false,
+        "notes": "这个版本比较旧，只有 run 子命令（没有 play，也没有 --res/--dlss），画面参数请在它自己的配置里调。"
+      },
+      "preload": {
+        "exe": "target/release/victory.exe",
+        "argsTemplate": [
+          "shaders",
+          "{gameDir}",
+          "--jobs",
+          "{jobs}"
+        ],
+        "supportsJobs": true,
+        "supportsMode": false,
+        "cacheEnvKeys": [
+          "VICTORY_CACHE_DIR"
+        ],
+        "env": {},
+        "notes": "这一版的 victory 只认 run，没有 play；shaders 子命令用来预热缓存。"
+      },
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom + expanded_assets + README raw(16 KB) + zip 中央目录解析"
+    },
+    {
+      "repo": "ZigZagBoi1/ScarlettPort",
+      "title": "ScarlettPort - 带预编译启动器的原生移植层",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": true,
+      "confidence": "medium",
+      "skipReason": "",
+      "url": "https://github.com/ZigZagBoi1/ScarlettPort",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 1642,
+      "summary": "Xbox Series 作品的原生移植层，自带预编译启动器与更新器、19 个发行版，不必自己编译。官方基线在 RTX 3060 12GB + Ryzen 5 5600X 上热缓存、Series S 档约 7–8 帧，目标是稳定 30 帧；RX 9060 XT 上 0.5.2 版中位 22.0 帧。已知问题：室内有雾、N 卡仍偏慢 3–6 帧、16GB 内存要加大分页文件。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "预编译启动器",
+        "RTX 3060",
+        "RDNA3 测试"
+      ],
+      "release": {
+        "tag": "v0.5.8",
+        "name": "",
+        "publishedAt": "",
+        "page": "https://github.com/ZigZagBoi1/ScarlettPort/releases/tag/v0.5.8",
+        "assets": [
+          {
+            "name": "ScarlettPort-v0.5.8-win64.zip",
+            "size": 14240412,
+            "url": "https://github.com/ZigZagBoi1/ScarlettPort/releases/download/v0.5.8/ScarlettPort-v0.5.8-win64.zip",
+            "kind": "zip"
+          },
+          {
+            "name": "SHA256SUMS.txt",
+            "size": 900,
+            "url": "https://github.com/ZigZagBoi1/ScarlettPort/releases/download/v0.5.8/SHA256SUMS.txt",
+            "kind": "other"
+          }
+        ]
+      },
+      "deploy": {
+        "strategy": "zip-extract",
+        "targetSubdir": "ports/zigzagboi1-scarlettport",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "zip 布局实测：根 ScarlettPort.exe(10066944，GUI 启动器) 与 runtime/ 文件夹必须并列；runtime/ScarlettPort-Runtime.exe(17056768) 是实际运行器，runtime/D3D12/ 已自带 D3D12Core.dll 与 d3d12SDKLayers.dll。自带 Prepare shaders、Settings、一键更新（更新器会自行下载新版本，launcher 里最好禁掉或指向本地）。"
+      },
+      "launch": {
+        "exe": "runtime/ScarlettPort-Runtime.exe",
+        "argsTemplate": [
+          "run",
+          "{gameExe}",
+          "--execute"
+        ],
+        "alwaysArgs": [],
+        "seriesArgs": [],
+        "envParams": {},
+        "supportsSet": false,
+        "guiOnly": false,
+        "cacheEnvKeys": [
+          "SCARLETT_CACHE_DIR"
+        ],
+        "verified": true,
+        "selfTest": false,
+        "notes": "ScarlettPort.exe 只是图形外壳，真正启动游戏的是 runtime/ScarlettPort-Runtime.exe。"
+      },
+      "preload": {
+        "exe": "runtime/ScarlettPort-Runtime.exe",
+        "argsTemplate": [
+          "prepare",
+          "--jobs",
+          "{jobs}",
+          "--all"
+        ],
+        "supportsJobs": true,
+        "supportsMode": false,
+        "cacheEnvKeys": [
+          "SCARLETT_CACHE_DIR"
+        ],
+        "env": {
+          "SCARLETT_GAME_DIR": "{gameDir}"
+        },
+        "notes": "prepare 不接受位置参数：游戏目录通过 SCARLETT_GAME_DIR 传入；--all 连未用过的管线一起预建，缓存写入 SCARLETT_CACHE_DIR。"
+      },
+      "params": [
+        {
+          "key": "profile",
+          "label": "主机档位",
+          "type": "select",
+          "options": [
+            "series-s",
+            "series-x"
+          ],
+          "default": "series-x",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "windowed",
+          "label": "窗口模式",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": true,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加 SCARLETT_* 开关",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "SCARLETT_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom + expanded_assets + README raw(51 KB) + zip 中央目录解析"
+    },
+    {
+      "repo": "TaynanGT/Vice-Tay",
+      "title": "Vice-Tay - 面向 RTX 4090 的 VIctory 调优分支",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物，RTX 4090 调优分支，只能源码构建。",
+      "url": "https://github.com/TaynanGT/Vice-Tay",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 434,
+      "summary": "作者维护的公开 VIctory 分支，专为 RTX 4090 调优：自带逐帧测量脚本、内存与纹理计数、DLSS 与帧生成开关，也给了 Proton 下的运行说明。Series S 档 30 分钟实机（序章到开船、再上岛步行）渲染帧中位 **21.1**、1% low 17.0、帧时 47.3 ms；另一段 6 分钟帧生成测试为渲染 22.4、显示 44.9。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "NVIDIA",
+        "RTX 4090",
+        "测量工具",
+        "作者投稿"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/taynangt-vice-tay",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "需要 Rust（rustup 装 pinned toolchain）+ MSVC C++ build tools + Windows SDK；构建产物 target\\release\\victory.exe，然后按 README 的 play 脚本启动。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（无 release 或 0 asset）+ README raw"
+    },
+    {
+      "repo": "Aoody743/MetalVI",
+      "title": "MetalVI - 在 Apple Silicon 上直连 Metal 的运行时（开发中）",
+      "family": "research",
+      "familyLabel": "研究 / 调试工具",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物，且面向 Apple Silicon/Metal（本机 Windows 无法部署）；作者明确写“尚不可玩”。",
+      "url": "https://github.com/Aoody743/MetalVI",
+      "logo": "",
+      "status": "early",
+      "statusLabel": "",
+      "stars": 9,
+      "summary": "面向 M1–M5 的实验性运行时：不套 D3DMetal 二次翻译，渲染层直接对接 Metal，并把游戏自己的内存免拷贝交给 GPU；着色器走 Apple 的 Metal Shader Converter。2026-11-27 状态：能启动、过菜单、载入 3D 世界并开始开场任务，但大部分 3D 画面仍是黑的，计入卡顿后真实 3D 平均只有 1.2–2.5 帧。作者明确写「尚不可玩」。",
+      "tags": [
+        "Xbox",
+        "macOS",
+        "Apple Silicon",
+        "Metal",
+        "GPL-3.0",
+        "自述"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "none",
+        "targetSubdir": "ports/aoody743-metalvi",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "无预编译产物；如需尝试须自行源码构建。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [],
+      "env": {
+        "LAUNCHER_GAME_DIR": "{gameDir}"
+      },
+      "evidence": "releases.atom（仓库存在但无 release）+ dashboard summary"
+    },
+    {
+      "repo": "whiteh4cker-tr/VIctory_sm86",
+      "title": "VIctory_sm86 - 面向 RTX 的 VIctory 分支（DLSS 与帧生成）",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物，N 卡 DLSS/帧生成分支，只能源码构建。",
+      "url": "https://github.com/whiteh4cker-tr/VIctory_sm86",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 72,
+      "summary": "N 卡向的 VIctory 分支：用 DLSS 超分与帧生成替代游戏自带上采样，Series X 档按原生 2560×1440，并减少场景切换时的卡顿；默认不再锁 30 帧，F1 菜单可调 DLSS 模式、帧生成倍率与画质档。作者自测开场 34–37 ms（27–30 帧）、首个开船段约 47 ms（21 帧）。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "NVIDIA",
+        "DLSS",
+        "帧生成"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/whiteh4cker-tr-victory-sm86",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "需要 Rust（rustup 装 pinned toolchain）+ MSVC C++ build tools + Windows SDK；构建产物 target\\release\\victory.exe，然后按 README 的 play 脚本启动。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（无 release 或 0 asset）+ README raw"
+    },
+    {
+      "repo": "naixue2233/Yuk1-nvdia-gta6",
+      "title": "Yuk1-nvdia-gta6 - 面向 8GB N 卡的 victory-scarlett-3070 分支（D3D12 Agility SDK 620）",
+      "family": "victory",
+      "familyLabel": "VIctory 系运行时",
+      "deployable": false,
+      "confidence": "",
+      "skipReason": "无 Release 产物（README 提到单文件自解压构建但未上传），只能源码构建；含 D3D12 Agility SDK 620 引导。",
+      "url": "https://github.com/naixue2233/Yuk1-nvdia-gta6",
+      "logo": "",
+      "status": "progress",
+      "statusLabel": "",
+      "stars": 4,
+      "summary": "基于 Yaekai/victory-scarlett-3070 的 8GB NVIDIA 分支，加入 D3D12 Agility SDK 620 引导，让 Windows 10 自带旧 D3D12 运行时的机器也能启动，并附带单文件自解压构建。README 实测 RTX 3080 10GB、Windows 10、1920×1080：轻场景 20–22 帧、重场景 12–17 帧。",
+      "tags": [
+        "Xbox",
+        "Windows",
+        "NVIDIA",
+        "8GB 显存",
+        "D3D12",
+        "Agility SDK"
+      ],
+      "release": null,
+      "deploy": {
+        "strategy": "build-from-source",
+        "targetSubdir": "ports/naixue2233-yuk1-nvdia-gta6",
+        "stripRootDir": true,
+        "requiredFiles": [],
+        "notes": "需要 Rust（rustup 装 pinned toolchain）+ MSVC C++ build tools + Windows SDK；构建产物 target\\release\\victory.exe，然后按 README 的 play 脚本启动。"
+      },
+      "launch": null,
+      "preload": null,
+      "params": [
+        {
+          "key": "res",
+          "label": "分辨率档",
+          "type": "select",
+          "options": [
+            "1440",
+            "1080to1440",
+            "4k"
+          ],
+          "default": "1440",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "dlss",
+          "label": "DLSS 档位",
+          "type": "select",
+          "options": [
+            "off",
+            "dlaa",
+            "quality",
+            "balanced",
+            "performance",
+            "ultraperformance"
+          ],
+          "default": "quality",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "framegen",
+          "label": "帧生成倍率",
+          "type": "number",
+          "options": [],
+          "min": 0,
+          "max": 6,
+          "step": 1,
+          "default": 0,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fgType",
+          "label": "帧生成类型",
+          "type": "select",
+          "options": [
+            "auto",
+            "dlss",
+            "fsr",
+            "fsr4"
+          ],
+          "default": "auto",
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "fps",
+          "label": "帧率上限",
+          "type": "number",
+          "options": [],
+          "min": 30,
+          "max": 1000,
+          "step": 10,
+          "default": 1000,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "seriesS",
+          "label": "Series S 档（1280x720 内部分辨率）",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "preload",
+          "label": "启动前预编译着色器",
+          "type": "bool",
+          "options": [],
+          "default": false,
+          "env": "",
+          "note": ""
+        },
+        {
+          "key": "adapter",
+          "label": "指定 GPU（VICTORY_ADAPTER）",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_ADAPTER",
+          "note": ""
+        },
+        {
+          "key": "set",
+          "label": "附加开关 KEY=VALUE",
+          "type": "text",
+          "options": [],
+          "default": "",
+          "env": "VICTORY_*",
+          "note": ""
+        }
+      ],
+      "env": {},
+      "evidence": "releases.atom（无 release 或 0 asset）+ README raw"
+    }
+  ]
+}

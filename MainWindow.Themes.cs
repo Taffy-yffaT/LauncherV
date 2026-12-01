@@ -209,7 +209,7 @@ public sealed partial class MainWindow
     private void SetLaunchButtonState(bool starting)
     {
         if (starting && LaunchButton.FocusState != FocusState.Unfocused)
-            RepositoryComboBox.Focus(FocusState.Programmatic);
+            RepositoryPicker.Focus(FocusState.Programmatic);
         LaunchButton.IsEnabled = !starting;
         LaunchLabel.Text = _text.Get(starting ? "themeLoadingInlineLabel" : "launch");
         AutomationProperties.SetName(LaunchButton, LaunchLabel.Text);
@@ -338,6 +338,7 @@ public sealed partial class MainWindow
         if (!args.KeyStatus.WasKeyDown)
         {
             PlayThemeSound("back");
+            CancelPendingLaunch();
             _ = ReturnFromLaunchLoadingAsync();
         }
     }
@@ -449,7 +450,7 @@ public sealed partial class MainWindow
 
     private void ThemeCombo_DropDownOpened(object? sender, object args)
     {
-        bool suppressOpenSound = ReferenceEquals(sender, RepositoryComboBox) && _suppressNextRepositoryPickerOpenSound;
+        bool suppressOpenSound = ReferenceEquals(sender, RepositoryPicker) && _suppressNextRepositoryPickerOpenSound;
         if (suppressOpenSound)
             _suppressNextRepositoryPickerOpenSound = false;
         else
@@ -468,7 +469,7 @@ public sealed partial class MainWindow
     }
 
     private void SuppressNextRepositoryPickerOpenSound() =>
-        _suppressNextRepositoryPickerOpenSound = !RepositoryComboBox.IsDropDownOpen;
+        _suppressNextRepositoryPickerOpenSound = true;
 
     private void ThemeSlider_PointerReleased(object sender, PointerRoutedEventArgs args)
     {

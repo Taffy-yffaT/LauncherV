@@ -22,7 +22,7 @@ The work is not a full release sign-off. Mouse-click skip and audible overlap of
 | Renderer JavaScript syntax and V renderer harness | PASS; one first-frame signal, two layers drawn before it, HUD layers present | `node --check`; `.build-state/v-legacy-webview/v-legacy-smoke.mjs` |
 | V Legacy live WebView | PASS: `ls14` selected, prepared, drawn, and first frame accepted; two-layer HUD rendered | `.build-state/live-acceptance-20261130/42-v10-game-loading-3s.png`; WinApp debug output |
 | V Classic live WebView | PASS: `loadingscreen1` selected, prepared, drawn, and first frame accepted | `.build-state/live-acceptance-20261130/49-vclassic-debug-loading.png`; WinApp debug output |
-| V Classic scene loop completeness | PASS by manifest check: all 12 non-opening scenes included; omitted `loadingscreen20` appended | Current `assets/theme-player/v-renderer.js` |
+| V Classic scene loop completeness | PASS by manifest check: all 12 non-opening scenes included; omitted `loadingscreen20` appended | Current `assets/themeplayer/v-renderer.js` |
 | Launcher intro window behavior | PASS visually: latest patch preserves unmaximized window bounds and hides title-bar chrome without entering fullscreen; Space and click skip remain wired in code (latest skip paths not independently re-verified) | `.build-state/windowed-theme-playback/home-before.png`, `intro-playing.png`; same bounds were observed during playback |
 | Game-loading chrome | CODE PASS / LIVE VISUAL NOT RE-VERIFIED: game and intro share `PlaybackPresentationChanged`; the return button is removed, Esc/Backspace routes remain | `LauncherThemePlayback.xaml`, `LauncherThemePlayback.xaml.cs` |
 | V New / GTA Online renderer | PASS, 4 focused tests for first-frame drawing in game/launcher modes against installed packs | `tests/edition-renderer/edition-renderer.test.mjs` |
@@ -56,5 +56,5 @@ The launcher is WinUI 3, not a WPF migration. The requested PowerToys `wpf-to-wi
 | Evidence | Finding | Path |
 | --- | --- | --- |
 | WER stowed context identified `CMediaPlayerPresenter::UpdateMediaPlayer` with `0x80004004`; source inspection found disposal without detaching the custom player | A native presenter/player lifetime error matched the crash site; teardown order was corrected and the final natural-end run passed | `LauncherThemePlayback.xaml.cs`; final fullscreen/restored screenshots above |
-| Real WebView emitted `sceneSelected`, `sceneReady`, `frameDrawn`; C# logged accepted `firstFrame` | Layered V renderers now start at a game scene and avoid the preparation fallback in both tested variants | `assets/theme-player/v-renderer.js`; V screenshots above |
+| Real WebView emitted `sceneSelected`, `sceneReady`, `frameDrawn`; C# logged accepted `firstFrame` | Layered V renderers now start at a game scene and avoid the preparation fallback in both tested variants | `assets/themeplayer/v-renderer.js`; V screenshots above |
 | Six archives installed/reloaded/uninstalled; 17 connection smoke assertions passed | Theme resource/package validation and connection proxy allowlist regressions passed | `.build-state/theme-store-acceptance-final/`; `.build-state/connection-smoke-net8/` |

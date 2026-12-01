@@ -68,10 +68,16 @@ public sealed partial class SettingsPane : UserControl
     {
         InitializeComponent();
         DashboardCardsSettingsControl.OptionsChanged += (_, args) => DashboardCardsChanged?.Invoke(this, args);
-        _categories = [GeneralButton, AccountButton, ConnectionButton, RepositoriesButton, SavesButton,
-            PersonalizationButton, UpdatesButton, AboutButton];
-        _categoryMarkers = [GeneralMarker, AccountMarker, ConnectionMarker, RepositoriesMarker, SavesMarker,
-            PersonalizationMarker, UpdatesMarker, AboutMarker];
+        // Order mirrors the visual order in SettingsPane.xaml, grouped as
+        // basics / game / deploy / look.
+        _categories = [GeneralButton, AccountButton, ConnectionButton,
+            RepositoriesButton, GameDirectoryButton, LaunchParamsButton, SavesButton, PrecompileButton,
+            UpdatesButton, SourceBuildButton, CloudSourcesButton,
+            PersonalizationButton, AboutButton];
+        _categoryMarkers = [GeneralMarker, AccountMarker, ConnectionMarker,
+            RepositoriesMarker, GameDirectoryMarker, LaunchParamsMarker, SavesMarker, PrecompileMarker,
+            UpdatesMarker, SourceBuildMarker, CloudSourcesMarker,
+            PersonalizationMarker, AboutMarker];
         foreach (var button in _categories)
         {
             if (button.Content is Grid { Children: { Count: > 2 } } item && item.Children[2] is TextBlock label)
@@ -83,8 +89,12 @@ public sealed partial class SettingsPane : UserControl
         _appearanceFields = [ThemeComboBox, WindowStyleComboBox, AccountStyleComboBox, LauncherAccentComboBox, ActiveThemePackComboBox, ThemeIntroToggle, ThemeColorOverrideToggle, ThemeLoadingToggle, ThemePackInstallButton,
             ThemePackPreviewIntroButton, ThemePackPreviewLoadingButton, ThemePackRemoveButton, ThemeStatusBarScaleSlider, ThemeKeySoundComboBox,
             MaterialComboBox, UiScaleModeComboBox, UiScaleNumberBox, WindowRatioComboBox, SettingsRailToggle, RailGeneralCheckBox, RailAccountCheckBox,
-            RailConnectionCheckBox, RailRepositoryCheckBox, RailSavesCheckBox, RailPersonalizationCheckBox, RailUpdatesCheckBox, RailAboutCheckBox];
-        _appearanceCards = [ThemeCard, WindowStyleCard, AccountStyleCard, LauncherAccentCard, ThemePacksCard, ThemeSoundCard, MaterialCard, ScaleCard, WindowRatioCard, SettingsRailCard];
+            RailConnectionCheckBox, RailRepositoryCheckBox, RailGameDirectoryCheckBox, RailLaunchParamsCheckBox,
+            RailSavesCheckBox, RailPrecompileCheckBox, RailPersonalizationCheckBox, RailUpdatesCheckBox,
+            RailSourceBuildCheckBox, RailCloudSourcesCheckBox, RailAboutCheckBox,
+            WallpaperEnableToggle, WallpaperSourceComboBox, WallpaperPickButton, WallpaperClearButton, WallpaperDimSlider,
+            WallpaperBlurSlider, WallpaperEngineComboBox, WallpaperEngineRefreshButton, WallpaperEnginePlayButton];
+        _appearanceCards = [ThemeCard, WindowStyleCard, AccountStyleCard, LauncherAccentCard, ThemePacksCard, ThemeSoundCard, WallpaperCard, MaterialCard, ScaleCard, WindowRatioCard, SettingsRailCard];
         _sliderRepeatTimer = DispatcherQueue.CreateTimer();
         _sliderRepeatTimer.Interval = TimeSpan.FromMilliseconds(50);
         _sliderRepeatTimer.Tick += (_, _) =>
@@ -164,8 +174,34 @@ public sealed partial class SettingsPane : UserControl
         _text = text.Get;
         _launcherText = text;
         ConnectionSettingsControl.ApplyLocalization(text);
+        GameDirectoryControl.ApplyLocalization(text);
+        LaunchParamsControl.ApplyLocalization(text);
+        PrecompileControl.ApplyLocalization(text);
+        SourceBuildControl.ApplyLocalization(text);
+        CloudSourcesControl.ApplyLocalization(text);
+        ApplyPortUpdateLocalization();
+        ApplyWallpaperThemeLocalization();
+        SyncWallpaperThemeToggle();
         SetPaletteResources(palette, highContrast);
         ApplyConnectionPalette();
+        ApplyPortUpdatePalette((Brush)Resources["CardBrush"], (Brush)Resources["LineBrush"],
+            (Brush)Resources["TextBrush"], (Brush)Resources["MutedBrush"],
+            (Brush)Resources["AccentSoftBrush"], (Brush)Resources["OnAccentSoftBrush"]);
+        GameDirectoryControl.ApplyPalette((Brush)Resources["CardBrush"], (Brush)Resources["LineBrush"],
+            (Brush)Resources["TextBrush"], (Brush)Resources["MutedBrush"],
+            (Brush)Resources["AccentStrongBrush"], (Brush)Resources["AccentSoftBrush"]);
+        LaunchParamsControl.ApplyPalette((Brush)Resources["CardBrush"], (Brush)Resources["LineBrush"],
+            (Brush)Resources["TextBrush"], (Brush)Resources["MutedBrush"],
+            (Brush)Resources["AccentStrongBrush"], (Brush)Resources["AccentSoftBrush"]);
+        PrecompileControl.ApplyPalette((Brush)Resources["CardBrush"], (Brush)Resources["LineBrush"],
+            (Brush)Resources["TextBrush"], (Brush)Resources["MutedBrush"],
+            (Brush)Resources["AccentStrongBrush"], (Brush)Resources["AccentSoftBrush"]);
+        SourceBuildControl.ApplyPalette((Brush)Resources["CardBrush"], (Brush)Resources["LineBrush"],
+            (Brush)Resources["TextBrush"], (Brush)Resources["MutedBrush"],
+            (Brush)Resources["AccentStrongBrush"], (Brush)Resources["AccentSoftBrush"]);
+        CloudSourcesControl.ApplyPalette((Brush)Resources["CardBrush"], (Brush)Resources["LineBrush"],
+            (Brush)Resources["TextBrush"], (Brush)Resources["MutedBrush"],
+            (Brush)Resources["AccentStrongBrush"], (Brush)Resources["AccentSoftBrush"]);
         RepositorySettingsControl.ApplyPalette((Brush)Resources["CardBrush"], (Brush)Resources["LineBrush"],
             (Brush)Resources["TitleBrush"], (Brush)Resources["TextBrush"], (Brush)Resources["MutedBrush"],
             (Brush)Resources["AccentStrongBrush"], (Brush)Resources["AccentSoftBrush"], (Brush)Resources["OnAccentSoftBrush"]);
@@ -193,6 +229,7 @@ public sealed partial class SettingsPane : UserControl
         LimitedStyleLabel.Visibility = style?.Limited == true ? Visibility.Visible : Visibility.Collapsed;
         AccountStyleSwatch.Fill = style is { } accountStyle && LauncherPalette.TryParseColor(accountStyle.Accent, out var accountAccent)
             ? Brush(accountAccent) : Brush(palette.Accent);
+        RefreshWallpaper();
         LauncherAccentSwatch.Fill = Brush(palette.Accent);
         AccountStyleSwatch.Visibility = style is null ? Visibility.Collapsed : Visibility.Visible;
         _accountDanmakuStyle = style;
@@ -434,7 +471,10 @@ public sealed partial class SettingsPane : UserControl
         if (_launcherText is not null)
             ConnectionSettingsControl.ApplyLocalization(_launcherText);
         RepositorySettingsControl.ApplyLocalization(_text);
-        ApplyGameLocationsLocalization();
+        CategoryGroupBasics.Text = _text("settingsGroupBasics");
+        CategoryGroupGame.Text = _text("settingsGroupGame");
+        CategoryGroupDeploy.Text = _text("settingsGroupDeploy");
+        CategoryGroupLook.Text = _text("settingsGroupLook");
         for (var i = 0; i < _categories.Length; i++)
         {
             var label = _text((string)_categories[i].Tag);
@@ -459,9 +499,14 @@ public sealed partial class SettingsPane : UserControl
         RailAccountCheckBox.Content = _text("account");
         RailConnectionCheckBox.Content = _text("connection");
         RailRepositoryCheckBox.Content = _text("repositorySection");
+        RailGameDirectoryCheckBox.Content = _text("gameDirectory");
+        RailLaunchParamsCheckBox.Content = _text("launchParams");
         RailSavesCheckBox.Content = _text("savesSection");
+        RailPrecompileCheckBox.Content = _text("precompile");
         RailPersonalizationCheckBox.Content = _text("personalization");
         RailUpdatesCheckBox.Content = _text("updates");
+        RailSourceBuildCheckBox.Content = _text("sourceBuild");
+        RailCloudSourcesCheckBox.Content = _text("cloudSources");
         RailAboutCheckBox.Content = _text("about");
         AutomationProperties.SetName(SettingsRailToggle, _text("settingsRailToggle"));
         foreach (var pageCheckBox in SettingsRailPageCheckBoxes())
@@ -510,6 +555,7 @@ public sealed partial class SettingsPane : UserControl
         MaterialLabel.Text = _text("appearanceMaterial");
         ScaleLabel.Text = _text("appearanceScale");
         WindowRatioLabel.Text = _text("appearanceWindowRatio");
+        ApplyWallpaperLabels();
         AutomationProperties.SetLabeledBy(ThemeComboBox, ThemeLabel);
         AutomationProperties.SetLabeledBy(WindowStyleComboBox, WindowStyleLabel);
         AutomationProperties.SetLabeledBy(AccountStyleComboBox, AccountStyleLabel);
@@ -529,7 +575,10 @@ public sealed partial class SettingsPane : UserControl
         ApplyThemePackLabels();
     }
 
-    private CheckBox[] SettingsRailPageCheckBoxes() => [RailGeneralCheckBox, RailAccountCheckBox, RailConnectionCheckBox, RailRepositoryCheckBox, RailSavesCheckBox, RailPersonalizationCheckBox, RailUpdatesCheckBox, RailAboutCheckBox];
+    private CheckBox[] SettingsRailPageCheckBoxes() => [RailGeneralCheckBox, RailAccountCheckBox, RailConnectionCheckBox,
+        RailRepositoryCheckBox, RailGameDirectoryCheckBox, RailLaunchParamsCheckBox, RailSavesCheckBox,
+        RailPrecompileCheckBox, RailPersonalizationCheckBox, RailUpdatesCheckBox, RailSourceBuildCheckBox,
+        RailCloudSourcesCheckBox, RailAboutCheckBox];
 
     private void SettingsRailToggle_Toggled(object sender, RoutedEventArgs args)
     {
@@ -645,9 +694,6 @@ public sealed partial class SettingsPane : UserControl
         foreach (var card in _appearanceCards)
             card.CornerRadius = surface;
         AccountDetails.CornerRadius = AccountPreferencesCard.CornerRadius = surface;
-        PreviewGameLocationCard.CornerRadius = PreviewRepositoryLocationCard.CornerRadius = PreviewShaderLocationCard.CornerRadius = surface;
-        PreviewGamePathButton.CornerRadius = PreviewRepositoryPathButton.CornerRadius =
-            PreviewShaderPathButton.CornerRadius = PreviewShaderClearButton.CornerRadius = control;
         BackButton.CornerRadius = AccountActionButton.CornerRadius = control;
         HeadingAccent.CornerRadius = new CornerRadius(radius == 0 ? 0 : 2);
     }
@@ -701,7 +747,7 @@ public sealed partial class SettingsPane : UserControl
         bool navigationOnly = _selectedIndex < 0;
         double availableWidth = Math.Max(0, ActualWidth);
         // Choose the navigation width from the window, never from whether a detail is open.
-        double navigationWidth = Math.Min(availableWidth, Math.Clamp(availableWidth - 248, 176, NavigationPaneWidth));
+        double navigationWidth = Math.Min(availableWidth, Math.Clamp(availableWidth - 300, 176, NavigationPaneWidth));
         double width = navigationOnly ? navigationWidth : availableWidth;
         PaneSurface.MaxWidth = availableWidth;
         PaneSurface.Width = width;
@@ -974,6 +1020,11 @@ public sealed partial class SettingsPane : UserControl
         var connection = _selectedIndex == Array.IndexOf(_categories, ConnectionButton);
         var repository = _selectedIndex == Array.IndexOf(_categories, RepositoriesButton);
         var saves = _selectedIndex == Array.IndexOf(_categories, SavesButton);
+        var gameDirectory = _selectedIndex == Array.IndexOf(_categories, GameDirectoryButton);
+        var launchParams = _selectedIndex == Array.IndexOf(_categories, LaunchParamsButton);
+        var precompile = _selectedIndex == Array.IndexOf(_categories, PrecompileButton);
+        var sourceBuild = _selectedIndex == Array.IndexOf(_categories, SourceBuildButton);
+        var cloudSources = _selectedIndex == Array.IndexOf(_categories, CloudSourcesButton);
 
         AccountScrollViewer.Visibility = account ? Visibility.Visible : Visibility.Collapsed;
         GeneralSettingsScrollViewer.Visibility = general ? Visibility.Visible : Visibility.Collapsed;
@@ -983,12 +1034,23 @@ public sealed partial class SettingsPane : UserControl
         EmptyContent.Visibility = Visibility.Collapsed;
         ConnectionSettingsControl.Visibility = connection ? Visibility.Visible : Visibility.Collapsed;
         RepositorySettingsControl.Visibility = repository || saves ? Visibility.Visible : Visibility.Collapsed;
+        GameDirectoryControl.Visibility = gameDirectory ? Visibility.Visible : Visibility.Collapsed;
+        LaunchParamsControl.Visibility = launchParams ? Visibility.Visible : Visibility.Collapsed;
+        PrecompileControl.Visibility = precompile ? Visibility.Visible : Visibility.Collapsed;
+        SourceBuildControl.Visibility = sourceBuild ? Visibility.Visible : Visibility.Collapsed;
+        CloudSourcesControl.Visibility = cloudSources ? Visibility.Visible : Visibility.Collapsed;
         if (repository || saves)
             RepositorySettingsControl.ShowSection(saves, _reduceMotion);
         EmptySectionMessage.Text = string.Empty;
         EmptySectionIcon.Glyph = "\uE839";
         if (!connection)
             ConnectionSettingsControl.CancelPendingProbe();
+        if (!precompile)
+            PrecompileControl.CancelPendingRun();
+        if (!sourceBuild)
+            SourceBuildControl.CancelPendingBuild();
+        if (!cloudSources)
+            CloudSourcesControl.CancelPendingRefresh();
 
         if (account)
         {
@@ -998,7 +1060,6 @@ public sealed partial class SettingsPane : UserControl
         if (general)
         {
             GeneralSettingsScrollViewer.ChangeView(null, 0, null, true);
-            AnimateGameLocations();
             DashboardCardsSettingsControl.AnimateEntrance(_reduceMotion);
         }
         if (connection)
@@ -1020,6 +1081,31 @@ public sealed partial class SettingsPane : UserControl
         {
             AboutScrollViewer.ChangeView(null, 0, null, true);
             AnimateAboutContent();
+        }
+        if (gameDirectory)
+        {
+            GameDirectoryControl.Refresh();
+            GameDirectoryControl.AnimateEntrance(_reduceMotion);
+        }
+        if (launchParams)
+        {
+            LaunchParamsControl.Refresh();
+            LaunchParamsControl.AnimateEntrance(_reduceMotion);
+        }
+        if (precompile)
+        {
+            PrecompileControl.Refresh();
+            PrecompileControl.AnimateEntrance(_reduceMotion);
+        }
+        if (sourceBuild)
+        {
+            SourceBuildControl.Refresh();
+            SourceBuildControl.AnimateEntrance(_reduceMotion);
+        }
+        if (cloudSources)
+        {
+            CloudSourcesControl.Refresh();
+            CloudSourcesControl.AnimateEntrance(_reduceMotion);
         }
         if (!account && XamlRoot is { } root && ReferenceEquals(FocusManager.GetFocusedElement(root), AccountActionButton))
             AccountButton.Focus(FocusState.Programmatic);
@@ -1647,5 +1733,5 @@ public sealed partial class SettingsPane : UserControl
         PaneTranslation.X = -PaneWidth; OverlayRoot.Opacity = 0; Visibility = Visibility.Collapsed; _isOpen = false; _isClosing = false; _activeStoryboard = null; Dismissed?.Invoke(this, EventArgs.Empty); _returnFocus?.Focus(FocusState.Programmatic);
     }
     private double PaneWidth => PaneSurface.Width > 0 ? PaneSurface.Width : NavigationPaneWidth;
-    private const double NavigationPaneWidth = 352;
+    private const double NavigationPaneWidth = 268;
 }

@@ -172,10 +172,32 @@
                                        Foreground="{StaticResource RepositoryTextBrush}" TextWrapping="Wrap" />
                             <TextBlock x:Name="SavesUnavailableBody" FontSize="11" Foreground="{StaticResource RepositoryMutedBrush}"
                                        TextWrapping="Wrap" />
-                            <Button x:Name="SavesBrowseButton" HorizontalAlignment="Left" MinHeight="34" Padding="11,5"
-                                    CornerRadius="5" BorderThickness="0" Background="{StaticResource RepositoryAccentSoftBrush}"
-                                    Foreground="{StaticResource RepositoryOnAccentSoftBrush}" Click="SavesBrowseButton_Click"
-                                    AutomationProperties.AutomationId="SavesBrowsePreviewButton" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="SavesBrowseButton" MinHeight="34" Padding="11,5"
+                                        CornerRadius="5" BorderThickness="0" Background="{StaticResource RepositoryAccentSoftBrush}"
+                                        Foreground="{StaticResource RepositoryOnAccentSoftBrush}"
+                                        AutomationProperties.AutomationId="SavesBrowseButton" />
+                                <Button x:Name="SavesBackupButton" MinHeight="34" Padding="11,5"
+                                        CornerRadius="5" BorderThickness="0" Background="{StaticResource RepositoryAccentSoftBrush}"
+                                        Foreground="{StaticResource RepositoryOnAccentSoftBrush}"
+                                        AutomationProperties.AutomationId="SavesBackupButton" />
+                                <Button x:Name="SavesRefreshButton" MinHeight="34" Padding="11,5"
+                                        CornerRadius="5" BorderThickness="0" Background="{StaticResource RepositoryAccentSoftBrush}"
+                                        Foreground="{StaticResource RepositoryOnAccentSoftBrush}"
+                                        AutomationProperties.AutomationId="SavesRefreshButton" />
+                                <Button x:Name="SavesImportButton" MinHeight="34" Padding="11,5"
+                                        CornerRadius="5" BorderThickness="0" Background="{StaticResource RepositoryAccentSoftBrush}"
+                                        Foreground="{StaticResource RepositoryOnAccentSoftBrush}"
+                                        AutomationProperties.AutomationId="SavesImportButton" />
+                                <Button x:Name="SavesExportButton" MinHeight="34" Padding="11,5"
+                                        CornerRadius="5" BorderThickness="0" Background="{StaticResource RepositoryAccentSoftBrush}"
+                                        Foreground="{StaticResource RepositoryOnAccentSoftBrush}"
+                                        AutomationProperties.AutomationId="SavesExportButton" />
+                                <Button x:Name="SavesRestoreButton" MinHeight="34" Padding="11,5"
+                                        CornerRadius="5" BorderThickness="0" Background="{StaticResource RepositoryAccentSoftBrush}"
+                                        Foreground="{StaticResource RepositoryOnAccentSoftBrush}"
+                                        AutomationProperties.AutomationId="SavesRestoreButton" />
+                            </StackPanel>
                             <TextBlock x:Name="SavesActionNoticeText" FontSize="11" Foreground="{StaticResource RepositoryOnAccentSoftBrush}"
                                        TextWrapping="Wrap" Visibility="Collapsed" Opacity="0">
                                 <TextBlock.RenderTransform><TranslateTransform x:Name="SavesActionNoticeMotion" /></TextBlock.RenderTransform>
@@ -183,6 +205,7 @@
                         </StackPanel>
                     </Grid>
                 </Border>
+                <StackPanel x:Name="SavesSlotsPanel" Spacing="7" />
                 <Border x:Name="SavesEmptyCard" Padding="15,13" Background="{StaticResource RepositoryCardBrush}"
                         BorderBrush="{StaticResource RepositoryLineBrush}" BorderThickness="1" CornerRadius="7">
                     <StackPanel Spacing="5">

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
-import { startEditionThemePlayback } from '../../assets/theme-player/edition-renderers.js';
+import { startEditionThemePlayback } from '../../assets/themeplayer/edition-renderers.js';
 
 const [vnew, online] = process.argv.slice(2);
 if (!vnew || !online) {

@@ -97,8 +97,32 @@ internal static class LauncherData
 
     internal static T ReadResource<T>(string name)
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name) ?? throw new InvalidOperationException(name);
-        return JsonSerializer.Deserialize<T>(stream, Json) ?? throw new InvalidOperationException(name);
+        using var raw = Assembly.GetExecutingAssembly().GetManifestResourceStream(name) ?? throw new InvalidOperationException(name);
+        // Embedded payloads are gzip-compressed; decompress when the gzip magic is present
+        // so both compressed and legacy plain-text resources deserialize identically.
+        System.IO.Stream stream = raw;
+        System.IO.Compression.GZipStream? decompressed = null;
+        if (raw.CanSeek)
+        {
+            long origin = raw.Position;
+            Span<byte> magic = stackalloc byte[2];
+            int read = raw.Read(magic);
+            raw.Position = origin;
+            if (read == 2 && magic[0] == 0x1F && magic[1] == 0x8B)
+            {
+                decompressed = new System.IO.Compression.GZipStream(raw, System.IO.Compression.CompressionMode.Decompress);
+                stream = decompressed;
+            }
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<T>(stream, Json) ?? throw new InvalidOperationException(name);
+        }
+        finally
+        {
+            decompressed?.Dispose();
+        }
     }
 
     // Developer overrides are limited to an explicitly ported IPv4 loopback origin.

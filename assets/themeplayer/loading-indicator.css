@@ -1,0 +1,93 @@
+@font-face { font-family: IV-DIN; src: url('https://theme-assets.local/media/fonts/alte-din-1451-mittelschrift.ttf'); font-display: swap; }
+@font-face { font-family: IV-SC; src: url('https://theme-assets.local/media/fonts/sarasa-ui-sc-regular.ttf'); font-display: swap; }
+@font-face { font-family: IV-TC; src: url('https://theme-assets.local/media/fonts/sarasa-ui-tc-regular.ttf'); font-display: swap; }
+@font-face { font-family: IV-JP; src: url('https://theme-assets.local/media/fonts/sarasa-ui-j-regular.ttf'); font-display: swap; }
+@font-face { font-family: V-Chalet; src: url('https://theme-assets.local/media/fonts/chalet.woff'); font-display: swap; }
+@font-face { font-family: V-Legacy-Chalet; src: url('https://theme-assets.local/media/fonts/chalet-from-gfx.woff'); font-display: swap; }
+@font-face { font-family: VI-Deco; src: url('https://theme-assets.local/media/fonts/gta_art_deco_condensed_bold.ttf'); font-weight: 700; font-display: swap; }
+@font-face { font-family: VI-SC; src: url('https://theme-assets.local/media/fonts/noto_sans_sc_regular.ttf'); font-display: swap; }
+@font-face { font-family: VI-TC; src: url('https://theme-assets.local/media/fonts/noto_sans_tc_extra_bold.ttf'); font-display: swap; }
+@font-face { font-family: VI-JP; src: url('https://theme-assets.local/media/fonts/noto_sans_jp_extra_bold.ttf'); font-display: swap; }
+
+:root { color-scheme: dark; background: #000; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body { display: grid; place-items: center; }
+#stage { position: relative; width: min(100vw, 177.777778vh); aspect-ratio: 16 / 9; container-type: inline-size; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+[hidden] { display: none !important; }
+
+/* The authored caption/cue, in the game's picture bounds, not launcher chrome. */
+#loading-indicator {
+  --loading-scale: 1;
+  --hud-ease: cubic-bezier(.2,.75,.25,1);
+  position: absolute;
+  right: 3.984375%; bottom: 4.027778%;
+  display: flex; align-items: center; gap: clamp(4px, .546875cqw, 9px);
+  width: max-content; max-width: 62%;
+  color: #f6eee9; pointer-events: none; isolation: isolate;
+  transform: scale(var(--loading-scale)); transform-origin: right bottom;
+  transition: transform .2s var(--hud-ease);
+  animation: caption-in .24s var(--hud-ease) backwards;
+}
+#loading-caption { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+#loading-spinner { display: none; flex: none; position: relative; }
+#loading-spinner.has-cue { display: block; }
+#loading-spinner > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#loading-spinner > img + img { position: absolute; inset: 0; }
+#loading-indicator[data-suspended='true'], #loading-indicator[data-suspended='true'] * { animation-play-state: paused; }
+@keyframes caption-in { from { opacity: 0; translate: 0 3px; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes caption-sweep { to { background-position: 0 0; } }
+
+/* IV: DIN/Sarasa text sweep and the original CD texture. No background card. */
+#loading-indicator[data-variant='iv'] { right: 4.8%; bottom: 5.2%; opacity: .9; max-width: 68%; }
+[data-variant='iv'] #loading-caption {
+  font: 800 max(11px, 1.328125cqw)/1.1 IV-DIN, 'Segoe UI', sans-serif;
+  letter-spacing: .035em; text-transform: uppercase; transform: scaleX(.8); transform-origin: right center;
+  color: transparent;
+  background: linear-gradient(90deg, #5f5f5f 35%, #777 43%, #c7c7c7 47%, #f2f2f2 50%, #c7c7c7 53%, #777 57%, #5f5f5f 65%) 100% 0 / 320% 100%;
+  background-clip: text;
+  animation: caption-sweep 1.45s linear infinite;
+}
+[data-variant='iv'] #loading-caption:lang(zh-CN) { font-family: IV-SC, 'Microsoft YaHei UI', sans-serif; }
+[data-variant='iv'] #loading-caption:lang(zh-Hant) { font-family: IV-TC, 'Microsoft JhengHei UI', sans-serif; }
+[data-variant='iv'] #loading-caption:lang(ja) { font-family: IV-JP, 'Yu Gothic UI', sans-serif; }
+[data-variant='iv'] #loading-spinner {
+  width: max(12px, 1.5625cqw); aspect-ratio: 1; transform-origin: 49.21875% 49.21875%;
+  filter: drop-shadow(0 1px 2px #000); animation: spin 1.05s linear infinite;
+}
+
+/* V / Legacy: cropped native text plate and two-layer savings spinner. */
+#loading-indicator:is([data-variant='v'], [data-variant='v-legacy']) { padding-inline: clamp(4px, .46875cqw, 6px); }
+#loading-indicator[data-variant='v-legacy'] { right: 5%; bottom: 3.6%; }
+#loading-indicator:is([data-variant='v'], [data-variant='v-legacy'])::before {
+  content: ''; position: absolute; z-index: -1; inset: 50% 0 auto; height: clamp(16px, 1.875cqw, 24px);
+  background: rgb(0 0 0 / var(--hud-black-alpha, .706)); transform: translateY(-50%);
+}
+#loading-indicator[data-variant='v-legacy'] #loading-caption { --chalet: V-Legacy-Chalet; }
+#loading-indicator:not([data-variant='iv'], [data-variant='vi']) #loading-caption {
+  font: 500 clamp(10px, 1.015625cqw, 16px)/1.25 var(--chalet, V-Chalet), 'Segoe UI', sans-serif;
+  text-shadow: 0 1px 4px #000;
+}
+:is([data-variant='v'], [data-variant='v-legacy']) #loading-spinner {
+  width: clamp(16px, 1.953125cqw, 25px); aspect-ratio: 1;
+  animation: spin var(--spin-duration, 1.966667s) linear infinite;
+}
+
+/* V New / Online: their one-layer, matrix-animated cue. */
+#loading-indicator:is([data-variant='v-new'], [data-variant='ol']) {
+  background: rgb(0 0 0 / .706); border-radius: clamp(1px, .19cqw, 4px); padding-inline: clamp(4px, .46875cqw, 8px);
+}
+:is([data-variant='v-new'], [data-variant='ol']) #loading-spinner { width: clamp(15px, 1.875cqw, 36px); aspect-ratio: 1; }
+:is([data-variant='v-new'], [data-variant='ol']) #loading-spinner > img { transform: scaleX(-1); }
+
+/* VI: the cue from cue.json/cue.png, with the original caption alignment. */
+#loading-indicator[data-variant='vi'] { right: 1.67%; bottom: 2.96%; max-width: 70%; gap: .6cqw; }
+[data-variant='vi'] #loading-caption {
+  font: 700 max(10px, .833333cqw)/1.1 VI-Deco, var(--caption-cjk, VI-SC), 'Segoe UI', sans-serif;
+  letter-spacing: .035em; text-transform: uppercase; text-shadow: 0 .025em .12em #000;
+}
+[data-variant='vi'] #loading-caption:lang(zh-Hant) { --caption-cjk: VI-TC, VI-SC; }
+[data-variant='vi'] #loading-caption:lang(ja) { --caption-cjk: VI-JP, VI-SC; }
+[data-variant='vi'] #loading-spinner { width: 1.67cqw; min-width: 12px; aspect-ratio: 1; }
+[data-variant='vi'] #loading-spinner > canvas { display: block; width: 100%; height: 100%; }

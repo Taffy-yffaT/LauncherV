@@ -12,11 +12,11 @@
         <SolidColorBrush x:Key="DashboardAccentBrush" Color="#FFA53D6B" />
         <SolidColorBrush x:Key="DashboardAccentSoftBrush" Color="#FFF9E6EE" />
     </UserControl.Resources>
-    <Border x:Name="CardSurface" Height="128" Padding="13,10"
+    <Border x:Name="CardSurface" Height="96" Padding="11,8"
             Background="{StaticResource DashboardSurfaceBrush}"
-            BorderBrush="{StaticResource DashboardLineBrush}" BorderThickness="1" CornerRadius="8"
+            BorderBrush="{StaticResource DashboardLineBrush}" BorderThickness="1" CornerRadius="7"
             PointerWheelChanged="Card_PointerWheelChanged">
-        <Grid ColumnSpacing="11" RowSpacing="3">
+        <Grid ColumnSpacing="9" RowSpacing="2">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -24,38 +24,38 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
             <FontIcon x:Name="CardIcon" Grid.RowSpan="5" Grid.Column="0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                      FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0"
+                      FontSize="14" VerticalAlignment="Top" Margin="0,2,0,0"
                       Foreground="{StaticResource DashboardAccentBrush}" AutomationProperties.AccessibilityView="Raw" />
-            <Grid Grid.Column="1" ColumnSpacing="8">
+            <Grid Grid.Column="1" ColumnSpacing="6">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock x:Name="CardTitle" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource DashboardMutedBrush}"
+                <TextBlock x:Name="CardTitle" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource DashboardMutedBrush}"
                            TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center" />
-                <Border x:Name="StaleBadge" Grid.Column="1" Padding="5,1" CornerRadius="4"
+                <Border x:Name="StaleBadge" Grid.Column="1" Padding="4,0" CornerRadius="3"
                         Background="{StaticResource DashboardAccentSoftBrush}" Visibility="Collapsed">
                     <TextBlock x:Name="StaleBadgeText" FontSize="9" Foreground="{StaticResource DashboardAccentBrush}" />
                 </Border>
             </Grid>
-            <TextBlock x:Name="CardPrimary" Grid.Row="1" Grid.Column="1" FontSize="20" FontWeight="SemiBold"
+            <TextBlock x:Name="CardPrimary" Grid.Row="1" Grid.Column="1" FontSize="17" FontWeight="SemiBold"
                        Foreground="{StaticResource DashboardTextBrush}" TextWrapping="Wrap" MaxLines="1"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            <ProgressBar x:Name="CardProgress" Grid.Row="2" Grid.Column="1" Height="4" Padding="0"
+            <ProgressBar x:Name="CardProgress" Grid.Row="2" Grid.Column="1" Height="3" Padding="0"
                          Minimum="0" Maximum="100" Visibility="Collapsed"
                          AutomationProperties.Name="Overall project progress" />
-            <TextBlock x:Name="CardDetail" Grid.Row="3" Grid.Column="1" FontSize="11" Foreground="{StaticResource DashboardMutedBrush}"
+            <TextBlock x:Name="CardDetail" Grid.Row="3" Grid.Column="1" FontSize="10" Foreground="{StaticResource DashboardMutedBrush}"
                        TextWrapping="Wrap" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             <Grid x:Name="CardNavigation" Grid.Row="4" Grid.Column="1" Visibility="Collapsed">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock x:Name="CardPageIndicator" Grid.Column="1" Margin="0,0,8,0" FontSize="10"
+                <TextBlock x:Name="CardPageIndicator" Grid.Column="1" Margin="0,0,6,0" FontSize="9"
                            Foreground="{StaticResource DashboardMutedBrush}" VerticalAlignment="Center" />
-                <Button x:Name="PreviousButton" Grid.Column="2" Width="28" Height="24" Padding="0" MinWidth="0"
+                <Button x:Name="PreviousButton" Grid.Column="2" Width="24" Height="20" Padding="0" MinWidth="0"
                         Click="PreviousButton_Click" AutomationProperties.Name="Previous event">
-                    <FontIcon Glyph="&#xE76B;" FontSize="10" />
+                    <FontIcon Glyph="&#xE76B;" FontSize="9" />
                 </Button>
-                <Button x:Name="NextButton" Grid.Column="3" Width="28" Height="24" Padding="0" MinWidth="0"
-                        Margin="4,0,0,0" Click="NextButton_Click" AutomationProperties.Name="Next event">
-                    <FontIcon Glyph="&#xE76C;" FontSize="10" />
+                <Button x:Name="NextButton" Grid.Column="3" Width="24" Height="20" Padding="0" MinWidth="0"
+                        Margin="3,0,0,0" Click="NextButton_Click" AutomationProperties.Name="Next event">
+                    <FontIcon Glyph="&#xE76C;" FontSize="9" />
                 </Button>
             </Grid>
         </Grid>

@@ -43,6 +43,13 @@
             <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource AccentStrongBrush}" />
             <Setter Property="FocusVisualSecondaryBrush" Value="{StaticResource AccentSoftBrush}" />
         </Style>
+        <Style x:Key="CategoryGroupStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
         <Style x:Key="AppearanceCardStyle" TargetType="Border">
             <Setter Property="Padding" Value="16,10" />
             <Setter Property="MinHeight" Value="50" />
@@ -78,13 +85,13 @@
         <Grid x:Name="Backdrop" Tapped="Backdrop_Tapped" AutomationProperties.AutomationId="SettingsBackdrop">
             <Grid.Background><AcrylicBrush x:Name="BackdropAcrylic" TintColor="#FF0E111A" TintOpacity="0.42" TintLuminosityOpacity="0.56" FallbackColor="#CC0E111A" /></Grid.Background>
         </Grid>
-        <Border x:Name="PaneSurface" Width="352" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+        <Border x:Name="PaneSurface" Width="268" HorizontalAlignment="Left" VerticalAlignment="Stretch"
                 BorderThickness="0,0,1,0" RenderTransformOrigin="0,0.5">
-            <Border.RenderTransform><TranslateTransform x:Name="PaneTranslation" X="-352" /></Border.RenderTransform>
+            <Border.RenderTransform><TranslateTransform x:Name="PaneTranslation" X="-268" /></Border.RenderTransform>
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="NavigationColumn" Width="351" />
+                    <ColumnDefinition x:Name="NavigationColumn" Width="267" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Border x:Name="NavigationSurface" Grid.RowSpan="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
@@ -110,9 +117,11 @@
                     <ScrollViewer Grid.Row="0" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto" IsTabStop="False">
                         <StackPanel x:Name="CategoryList" Spacing="5" Margin="3,2,3,8" XYFocusKeyboardNavigation="Enabled">
+                            <TextBlock x:Name="CategoryGroupBasics" Style="{StaticResource CategoryGroupStyle}" Margin="0,2,0,2" />
                             <Button x:Name="GeneralButton" Tag="general" Click="CategoryButton_Click" AutomationProperties.Name="通用" AutomationProperties.AutomationId="SettingsGeneralButton" Style="{StaticResource CategoryButtonStyle}"><Grid ColumnSpacing="10" Margin="2,0,6,0"><Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="GeneralMarker" Grid.Column="0" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/><FontIcon Grid.Column="1" Glyph="&#xE713;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/><TextBlock Grid.Column="2" Text="通用" VerticalAlignment="Center" TextWrapping="Wrap"/></Grid></Button>
                             <Button x:Name="AccountButton" Tag="account" Click="CategoryButton_Click" AutomationProperties.Name="账号" AutomationProperties.AutomationId="SettingsAccountButton" Style="{StaticResource CategoryButtonStyle}"><Grid ColumnSpacing="10" Margin="2,0,6,0"><Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="AccountMarker" Grid.Column="0" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/><FontIcon Grid.Column="1" Glyph="&#xE77B;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/><TextBlock Grid.Column="2" Text="账号" VerticalAlignment="Center" TextWrapping="Wrap"/></Grid></Button>
                             <Button x:Name="ConnectionButton" Tag="connection" Click="CategoryButton_Click" AutomationProperties.Name="连接" AutomationProperties.AutomationId="SettingsConnectionButton" Style="{StaticResource CategoryButtonStyle}"><Grid ColumnSpacing="10" Margin="2,0,6,0"><Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="ConnectionMarker" Grid.Column="0" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/><FontIcon Grid.Column="1" Glyph="&#xE839;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/><TextBlock Grid.Column="2" Text="连接" VerticalAlignment="Center" TextWrapping="Wrap"/></Grid></Button>
+                            <TextBlock x:Name="CategoryGroupGame" Style="{StaticResource CategoryGroupStyle}" Margin="0,10,0,2" />
                             <Button x:Name="RepositoriesButton" Tag="repositorySection" Click="CategoryButton_Click"
                                     AutomationProperties.AutomationId="SettingsRepositoriesButton" Style="{StaticResource CategoryButtonStyle}">
                                 <Grid ColumnSpacing="10" Margin="2,0,6,0">
@@ -120,6 +129,24 @@
                                     <Border x:Name="RepositoriesMarker" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/>
                                     <FontIcon Grid.Column="1" Glyph="&#xE8B7;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/>
                                     <TextBlock Grid.Column="2" Text="仓库" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                </Grid>
+                            </Button>
+                            <Button x:Name="GameDirectoryButton" Tag="gameDirectory" Click="CategoryButton_Click"
+                                    AutomationProperties.AutomationId="SettingsGameDirectoryButton" Style="{StaticResource CategoryButtonStyle}">
+                                <Grid ColumnSpacing="10" Margin="2,0,6,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="GameDirectoryMarker" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/>
+                                    <FontIcon Grid.Column="1" Glyph="&#xE8B7;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="游戏目录" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                </Grid>
+                            </Button>
+                            <Button x:Name="LaunchParamsButton" Tag="launchParams" Click="CategoryButton_Click"
+                                    AutomationProperties.AutomationId="SettingsLaunchParamsButton" Style="{StaticResource CategoryButtonStyle}">
+                                <Grid ColumnSpacing="10" Margin="2,0,6,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="LaunchParamsMarker" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/>
+                                    <FontIcon Grid.Column="1" Glyph="&#xE9D9;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="启动参数" VerticalAlignment="Center" TextWrapping="Wrap"/>
                                 </Grid>
                             </Button>
                             <Button x:Name="SavesButton" Tag="savesSection" Click="CategoryButton_Click"
@@ -131,8 +158,37 @@
                                     <TextBlock Grid.Column="2" Text="存档" VerticalAlignment="Center" TextWrapping="Wrap"/>
                                 </Grid>
                             </Button>
-                            <Button x:Name="PersonalizationButton" Tag="personalization" Click="CategoryButton_Click" AutomationProperties.Name="个性化" AutomationProperties.AutomationId="SettingsPersonalizationButton" Style="{StaticResource CategoryButtonStyle}"><Grid ColumnSpacing="10" Margin="2,0,6,0"><Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="PersonalizationMarker" Grid.Column="0" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/><FontIcon Grid.Column="1" Glyph="&#xE790;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/><TextBlock Grid.Column="2" Text="个性化" VerticalAlignment="Center" TextWrapping="Wrap"/></Grid></Button>
+                            <Button x:Name="PrecompileButton" Tag="precompile" Click="CategoryButton_Click"
+                                    AutomationProperties.AutomationId="SettingsPrecompileButton" Style="{StaticResource CategoryButtonStyle}">
+                                <Grid ColumnSpacing="10" Margin="2,0,6,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="PrecompileMarker" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/>
+                                    <FontIcon Grid.Column="1" Glyph="&#xE945;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="预编译" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                </Grid>
+                            </Button>
+                            <TextBlock x:Name="CategoryGroupDeploy" Style="{StaticResource CategoryGroupStyle}" Margin="0,10,0,2" />
                             <Button x:Name="UpdatesButton" Tag="updates" Click="CategoryButton_Click" AutomationProperties.Name="更新" AutomationProperties.AutomationId="SettingsUpdatesButton" Style="{StaticResource CategoryButtonStyle}"><Grid ColumnSpacing="10" Margin="2,0,6,0"><Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="UpdatesMarker" Grid.Column="0" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/><FontIcon Grid.Column="1" Glyph="&#xE895;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/><TextBlock Grid.Column="2" Text="更新" VerticalAlignment="Center" TextWrapping="Wrap"/></Grid></Button>
+                            <Button x:Name="SourceBuildButton" Tag="sourceBuild" Click="CategoryButton_Click"
+                                    AutomationProperties.AutomationId="SettingsSourceBuildButton" Style="{StaticResource CategoryButtonStyle}">
+                                <Grid ColumnSpacing="10" Margin="2,0,6,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SourceBuildMarker" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/>
+                                    <FontIcon Grid.Column="1" Glyph="&#xE756;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="源码编译" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                </Grid>
+                            </Button>
+                            <Button x:Name="CloudSourcesButton" Tag="cloudSources" Click="CategoryButton_Click"
+                                    AutomationProperties.AutomationId="SettingsCloudSourcesButton" Style="{StaticResource CategoryButtonStyle}">
+                                <Grid ColumnSpacing="10" Margin="2,0,6,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="CloudSourcesMarker" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/>
+                                    <FontIcon Grid.Column="1" Glyph="&#xE753;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="云服务" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                </Grid>
+                            </Button>
+                            <TextBlock x:Name="CategoryGroupLook" Style="{StaticResource CategoryGroupStyle}" Margin="0,10,0,2" />
+                            <Button x:Name="PersonalizationButton" Tag="personalization" Click="CategoryButton_Click" AutomationProperties.Name="个性化" AutomationProperties.AutomationId="SettingsPersonalizationButton" Style="{StaticResource CategoryButtonStyle}"><Grid ColumnSpacing="10" Margin="2,0,6,0"><Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="PersonalizationMarker" Grid.Column="0" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/><FontIcon Grid.Column="1" Glyph="&#xE790;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/><TextBlock Grid.Column="2" Text="个性化" VerticalAlignment="Center" TextWrapping="Wrap"/></Grid></Button>
                             <Button x:Name="AboutButton" Tag="about" Click="CategoryButton_Click" AutomationProperties.Name="关于" AutomationProperties.AutomationId="SettingsAboutButton" Style="{StaticResource CategoryButtonStyle}"><Grid ColumnSpacing="10" Margin="2,0,6,0"><Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="AboutMarker" Grid.Column="0" Width="3" Height="18" VerticalAlignment="Center" Background="{StaticResource CategoryMarkerBrush}" Opacity="0" CornerRadius="2"/><FontIcon Grid.Column="1" Glyph="&#xE946;" FontFamily="Segoe Fluent Icons" Width="20" HorizontalAlignment="Center"/><TextBlock Grid.Column="2" Text="关于" VerticalAlignment="Center" TextWrapping="Wrap"/></Grid></Button>
                         </StackPanel>
                     </ScrollViewer>
@@ -206,63 +262,6 @@
                                       Padding="0,0,8,0">
                             <StackPanel x:Name="GeneralSettingsContent" Spacing="12" Padding="0,0,0,12"
                                         XYFocusKeyboardNavigation="Enabled">
-                                <StackPanel x:Name="GameLocationsPreview" Spacing="8" Padding="3,4,12,4"
-                                            AutomationProperties.AutomationId="GeneralGameLocationsPreview">
-                                    <StackPanel.RenderTransform><TranslateTransform x:Name="GameLocationsTranslation" /></StackPanel.RenderTransform>
-                                    <StackPanel Margin="3,0,3,3" Spacing="4">
-                                        <TextBlock x:Name="GameLocationsHeading" FontSize="17" FontWeight="SemiBold"
-                                                   Foreground="{StaticResource TitleBrush}" />
-                                        <TextBlock x:Name="GameLocationsNotice" Style="{StaticResource PreviewLocationValueStyle}" />
-                                    </StackPanel>
-                                    <Border x:Name="PreviewGameLocationCard" Style="{StaticResource AppearanceCardStyle}">
-                                        <Grid ColumnSpacing="12">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <StackPanel VerticalAlignment="Center" Spacing="3">
-                                                <TextBlock x:Name="PreviewGamePathLabel" Style="{StaticResource AppearanceLabelStyle}" />
-                                                <TextBlock x:Name="PreviewGamePathHint" Style="{StaticResource PreviewLocationValueStyle}" />
-                                                <TextBlock x:Name="PreviewGamePathValue" Style="{StaticResource PreviewLocationValueStyle}" />
-                                            </StackPanel>
-                                            <Button x:Name="PreviewGamePathButton" Grid.Column="1" VerticalAlignment="Center"
-                                                    Style="{StaticResource PreviewActionStyle}" Click="PreviewGamePathButton_Click"
-                                                    AutomationProperties.AutomationId="PreviewGamePathButton" />
-                                        </Grid>
-                                    </Border>
-                                    <Border x:Name="PreviewRepositoryLocationCard" Style="{StaticResource AppearanceCardStyle}">
-                                        <Grid ColumnSpacing="12">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <StackPanel VerticalAlignment="Center" Spacing="3">
-                                                <TextBlock x:Name="PreviewRepositoryPathLabel" Style="{StaticResource AppearanceLabelStyle}" />
-                                                <TextBlock x:Name="PreviewRepositoryPathValue" Style="{StaticResource PreviewLocationValueStyle}" />
-                                            </StackPanel>
-                                            <Button x:Name="PreviewRepositoryPathButton" Grid.Column="1" VerticalAlignment="Center"
-                                                    Style="{StaticResource PreviewActionStyle}" Click="PreviewRepositoryPathButton_Click"
-                                                    AutomationProperties.AutomationId="PreviewRepositoryPathButton" />
-                                        </Grid>
-                                    </Border>
-                                    <Border x:Name="PreviewShaderLocationCard" Style="{StaticResource AppearanceCardStyle}">
-                                        <Grid RowSpacing="7">
-                                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                            <StackPanel Spacing="3">
-                                                <TextBlock x:Name="PreviewShaderPathLabel" Style="{StaticResource AppearanceLabelStyle}" />
-                                                <TextBlock x:Name="PreviewShaderPathValue" Style="{StaticResource PreviewLocationValueStyle}" />
-                                            </StackPanel>
-                                            <Grid Grid.Row="1" ColumnSpacing="12">
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                                    <TextBlock x:Name="PreviewShaderSizeLabel" Style="{StaticResource PreviewLocationValueStyle}" />
-                                                    <TextBlock x:Name="PreviewShaderSizeValue" Style="{StaticResource PreviewLocationValueStyle}" />
-                                                </StackPanel>
-                                                <Button x:Name="PreviewShaderPathButton" Grid.Column="1" Style="{StaticResource PreviewActionStyle}"
-                                                        Click="PreviewShaderPathButton_Click" AutomationProperties.AutomationId="PreviewShaderPathButton" />
-                                                <Button x:Name="PreviewShaderClearButton" Grid.Column="2" Style="{StaticResource PreviewActionStyle}"
-                                                        Click="PreviewShaderClearButton_Click" AutomationProperties.AutomationId="PreviewShaderClearButton" />
-                                            </Grid>
-                                        </Grid>
-                                    </Border>
-                                    <TextBlock x:Name="PreviewLocationsStatus" Foreground="{StaticResource AccentStrongBrush}"
-                                               FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" Opacity="0"
-                                               />
-                                </StackPanel>
                                 <local:LauncherDashboardCardsSettings x:Name="DashboardCardsSettingsControl" />
                             </StackPanel>
                         </ScrollViewer>
@@ -279,6 +278,11 @@
                         </Grid>
                         <local:LauncherRepositoryPane x:Name="RepositorySettingsControl" Grid.Row="1" Visibility="Collapsed" />
                         <local:ConnectionPane x:Name="ConnectionSettingsControl" Grid.Row="1" Visibility="Collapsed" />
+                        <local:GameDirectoryPane x:Name="GameDirectoryControl" Grid.Row="1" Visibility="Collapsed" />
+                        <local:LaunchParamsPane x:Name="LaunchParamsControl" Grid.Row="1" Visibility="Collapsed" />
+                        <local:PrecompilePane x:Name="PrecompileControl" Grid.Row="1" Visibility="Collapsed" />
+                        <local:SourceBuildPane x:Name="SourceBuildControl" Grid.Row="1" Visibility="Collapsed" />
+                        <local:CloudSourcesPane x:Name="CloudSourcesControl" Grid.Row="1" Visibility="Collapsed" />
                         <ScrollViewer x:Name="AccountScrollViewer" Grid.Row="1" Visibility="Collapsed" IsTabStop="False"
                                       VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled"
                                       Padding="0,0,8,0">
@@ -419,6 +423,57 @@
                                     <Button x:Name="InstallUpdateButton" MinHeight="44" Padding="16,8" Click="InstallUpdateButton_Click" Visibility="Collapsed" Background="{StaticResource AccentBrush}" Foreground="{StaticResource SurfaceBrush}" BorderThickness="0" CornerRadius="6" FocusVisualPrimaryBrush="{StaticResource AccentStrongBrush}" FocusVisualSecondaryBrush="{StaticResource AccentSoftBrush}" AutomationProperties.AutomationId="InstallUpdateButton"/>
                                 </StackPanel>
                                 <TextBlock x:Name="UpdateNoteText" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                                <Border x:Name="PortUpdateOptionsCard" Style="{StaticResource AppearanceCardStyle}">
+                                    <StackPanel Spacing="12">
+                                        <TextBlock x:Name="PortUpdateOptionsLabel" Style="{StaticResource AppearanceLabelStyle}"/>
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="PortAutoCheckLabel" FontSize="13" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            <ToggleSwitch x:Name="PortAutoCheckToggle" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
+                                                          Toggled="PortAutoCheckToggle_Toggled" AutomationProperties.AutomationId="PortAutoCheckToggle"/>
+                                        </Grid>
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="PortAutoApplyLabel" FontSize="13" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            <ToggleSwitch x:Name="PortAutoApplyToggle" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
+                                                          Toggled="PortAutoApplyToggle_Toggled" AutomationProperties.AutomationId="PortAutoApplyToggle"/>
+                                        </Grid>
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="168"/></Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="PortIntervalLabel" FontSize="13" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            <ComboBox x:Name="PortIntervalComboBox" Grid.Column="1" Style="{StaticResource AppearanceComboBoxStyle}"
+                                                      SelectionChanged="PortIntervalComboBox_SelectionChanged" AutomationProperties.AutomationId="PortIntervalComboBox">
+                                                <ComboBoxItem Tag="15"/><ComboBoxItem Tag="60"/><ComboBoxItem Tag="180"/><ComboBoxItem Tag="720"/>
+                                            </ComboBox>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="PortUpdateListCard" Style="{StaticResource AppearanceCardStyle}">
+                                    <StackPanel Spacing="11">
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <StackPanel Spacing="3">
+                                                <TextBlock x:Name="PortUpdateListLabel" Style="{StaticResource AppearanceLabelStyle}"/>
+                                                <TextBlock x:Name="PortUpdateSummaryText" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                            <ProgressRing x:Name="PortUpdateRing" Grid.Column="1" Width="20" Height="20" IsActive="False" Visibility="Collapsed"/>
+                                        </Grid>
+                                        <StackPanel x:Name="PortUpdatesPanel" Spacing="7"/>
+                                        <TextBlock x:Name="PortUpdateEmptyText" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                                                   TextWrapping="Wrap" Visibility="Collapsed"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button x:Name="PortCheckNowButton" MinHeight="40" Padding="16,8" Click="PortCheckNowButton_Click"
+                                                    Background="{StaticResource AccentSoftBrush}" Foreground="{StaticResource OnAccentSoftBrush}" BorderThickness="0" CornerRadius="6"
+                                                    FocusVisualPrimaryBrush="{StaticResource AccentBrush}" FocusVisualSecondaryBrush="{StaticResource AccentSoftBrush}"
+                                                    AutomationProperties.AutomationId="PortCheckNowButton"/>
+                                            <Button x:Name="PortUpdateAllButton" MinHeight="40" Padding="16,8" Click="PortUpdateAllButton_Click"
+                                                    Background="{StaticResource AccentBrush}" Foreground="{StaticResource SurfaceBrush}" BorderThickness="0" CornerRadius="6"
+                                                    FocusVisualPrimaryBrush="{StaticResource AccentStrongBrush}" FocusVisualSecondaryBrush="{StaticResource AccentSoftBrush}"
+                                                    Visibility="Collapsed" AutomationProperties.AutomationId="PortUpdateAllButton"/>
+                                        </StackPanel>
+                                        <ProgressBar x:Name="PortUpdateProgressBar" Minimum="0" Maximum="100" Value="0" Visibility="Collapsed" Height="6"/>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </ScrollViewer>
                         <ScrollViewer x:Name="AboutScrollViewer" Grid.Row="1" Visibility="Collapsed" IsTabStop="False"
@@ -477,6 +532,17 @@
                                                 <ComboBoxItem Tag="orange"/><ComboBoxItem Tag="kotori-red"/><ComboBoxItem Tag="vice-city-pink"/>
                                             </ComboBox>
                                         </Grid>
+                                    </Grid>
+                                </Border>
+                                <Border x:Name="WallpaperThemeCard" Style="{StaticResource AppearanceCardStyle}">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                                            <TextBlock x:Name="WallpaperThemeLabel" Style="{StaticResource AppearanceLabelStyle}"/>
+                                            <TextBlock x:Name="WallpaperThemeDescription" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <ToggleSwitch x:Name="WallpaperThemeToggle" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
+                                                      Toggled="WallpaperThemeToggle_Toggled" AutomationProperties.AutomationId="WallpaperThemeToggle"/>
                                     </Grid>
                                 </Border>
                                 <Border x:Name="WindowStyleCard" Style="{StaticResource AppearanceCardStyle}">
@@ -589,6 +655,74 @@
                                         </ComboBox>
                                     </Grid>
                                 </Border>
+                                <Border x:Name="WallpaperCard" Style="{StaticResource AppearanceCardStyle}" CornerRadius="10">
+                                    <StackPanel Spacing="10">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock x:Name="WallpaperHeading" Style="{StaticResource AppearanceLabelStyle}" />
+                                            <TextBlock x:Name="WallpaperDescription" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                                <TextBlock x:Name="WallpaperEnableLabel" FontSize="12" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="WallpaperStatus" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <ToggleSwitch x:Name="WallpaperEnableToggle" Grid.Column="1" VerticalAlignment="Center"
+                                                          Toggled="WallpaperEnableToggle_Toggled" AutomationProperties.AutomationId="WallpaperEnableToggle" />
+                                        </Grid>
+                                        <StackPanel Spacing="4">
+                                            <TextBlock x:Name="WallpaperSourceLabel" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                                            <ComboBox x:Name="WallpaperSourceComboBox" Style="{StaticResource AppearanceComboBoxStyle}"
+                                                      SelectionChanged="WallpaperSourceComboBox_SelectionChanged"
+                                                      AutomationProperties.AutomationId="WallpaperSourceComboBox">
+                                                <ComboBoxItem Tag="none"/><ComboBoxItem Tag="custom"/><ComboBoxItem Tag="engine"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel x:Name="WallpaperCustomPanel" Spacing="6" Visibility="Collapsed">
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="WallpaperFileValue" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                <Button x:Name="WallpaperPickButton" Grid.Column="1" MinHeight="32" Click="WallpaperPickButton_Click"
+                                                        AutomationProperties.AutomationId="WallpaperPickButton" />
+                                                <Button x:Name="WallpaperClearButton" Grid.Column="2" MinHeight="32" Click="WallpaperClearButton_Click"
+                                                        AutomationProperties.AutomationId="WallpaperClearButton" />
+                                            </Grid>
+                                        </StackPanel>
+                                        <StackPanel x:Name="WallpaperEffectsPanel" Spacing="6" Visibility="Collapsed">
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="WallpaperDimLabel" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                                <Slider x:Name="WallpaperDimSlider" Grid.Column="1" Minimum="0" Maximum="90" StepFrequency="2" Value="38"
+                                                        ValueChanged="WallpaperDimSlider_ValueChanged" AutomationProperties.AutomationId="WallpaperDimSlider" />
+                                                <TextBlock x:Name="WallpaperDimValue" Grid.Column="2" FontSize="12" Foreground="{StaticResource TextBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="WallpaperBlurLabel" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                                <Slider x:Name="WallpaperBlurSlider" Grid.Column="1" Minimum="0" Maximum="24" StepFrequency="1" Value="0"
+                                                        ValueChanged="WallpaperBlurSlider_ValueChanged" AutomationProperties.AutomationId="WallpaperBlurSlider" />
+                                                <TextBlock x:Name="WallpaperBlurValue" Grid.Column="2" FontSize="12" Foreground="{StaticResource TextBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                        </StackPanel>
+                                        <StackPanel x:Name="WallpaperEnginePanel" Spacing="6" Visibility="Collapsed">
+                                            <TextBlock x:Name="WallpaperEngineStatus" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                                            <ComboBox x:Name="WallpaperEngineComboBox" Style="{StaticResource AppearanceComboBoxStyle}"
+                                                      DisplayMemberPath="Label" SelectedValuePath="Id"
+                                                      SelectionChanged="WallpaperEngineComboBox_SelectionChanged"
+                                                      AutomationProperties.AutomationId="WallpaperEngineComboBox" />
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <Button x:Name="WallpaperEngineRefreshButton" MinHeight="34" Click="WallpaperEngineRefreshButton_Click"
+                                                        AutomationProperties.AutomationId="WallpaperEngineRefreshButton" />
+                                                <Button x:Name="WallpaperEnginePlayButton" Grid.Column="1" MinHeight="34" Click="WallpaperEnginePlayButton_Click"
+                                                        AutomationProperties.AutomationId="WallpaperEnginePlayButton" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
                                 <Border x:Name="ScaleCard" Style="{StaticResource AppearanceCardStyle}">
                                     <Grid ColumnSpacing="12">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="168"/></Grid.ColumnDefinitions>
@@ -622,15 +756,20 @@
                                         <TextBlock x:Name="SettingsRailPagesHeading" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
                                         <Grid ColumnSpacing="8" RowSpacing="2">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                             <CheckBox x:Name="RailGeneralCheckBox" Grid.Row="0" Grid.Column="0" Tag="general" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
                                             <CheckBox x:Name="RailAccountCheckBox" Grid.Row="0" Grid.Column="1" Tag="account" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
                                             <CheckBox x:Name="RailConnectionCheckBox" Grid.Row="1" Grid.Column="0" Tag="connection" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
                                             <CheckBox x:Name="RailRepositoryCheckBox" Grid.Row="1" Grid.Column="1" Tag="repositorySection" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
-                                            <CheckBox x:Name="RailSavesCheckBox" Grid.Row="2" Grid.Column="0" Tag="savesSection" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
-                                            <CheckBox x:Name="RailPersonalizationCheckBox" Grid.Row="2" Grid.Column="1" Tag="personalization" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
-                                            <CheckBox x:Name="RailUpdatesCheckBox" Grid.Row="3" Grid.Column="0" Tag="updates" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
-                                            <CheckBox x:Name="RailAboutCheckBox" Grid.Row="3" Grid.Column="1" Tag="about" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
+                                            <CheckBox x:Name="RailGameDirectoryCheckBox" Grid.Row="2" Grid.Column="0" Tag="gameDirectory" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
+                                            <CheckBox x:Name="RailLaunchParamsCheckBox" Grid.Row="2" Grid.Column="1" Tag="launchParams" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
+                                            <CheckBox x:Name="RailSavesCheckBox" Grid.Row="3" Grid.Column="0" Tag="savesSection" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
+                                            <CheckBox x:Name="RailPrecompileCheckBox" Grid.Row="3" Grid.Column="1" Tag="precompile" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
+                                            <CheckBox x:Name="RailPersonalizationCheckBox" Grid.Row="4" Grid.Column="0" Tag="personalization" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
+                                            <CheckBox x:Name="RailUpdatesCheckBox" Grid.Row="4" Grid.Column="1" Tag="updates" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
+                                            <CheckBox x:Name="RailSourceBuildCheckBox" Grid.Row="5" Grid.Column="0" Tag="sourceBuild" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
+                                            <CheckBox x:Name="RailCloudSourcesCheckBox" Grid.Row="5" Grid.Column="1" Tag="cloudSources" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
+                                            <CheckBox x:Name="RailAboutCheckBox" Grid.Row="6" Grid.Column="0" Tag="about" Checked="SettingsRailPage_Changed" Unchecked="SettingsRailPage_Changed" />
                                         </Grid>
                                     </StackPanel>
                                 </Border>

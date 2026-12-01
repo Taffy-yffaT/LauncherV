@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   expandPerspectiveTriangle,
   projectVLayerPoint,
-} from '../../assets/theme-player/v-renderer.js';
+} from '../../assets/themeplayer/v-renderer.js';
 
 const layer = {
   x: 98,
