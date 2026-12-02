@@ -168,10 +168,23 @@ internal static class LauncherIcons
         return "https://vi.ramirinko.top";
     }
 
-    internal static void ClearCache()
+    /// <summary>
+    /// 只清内存 memo，不碰磁盘。图标后台预热完成、或云档案刷新后调用：
+    /// <see cref="Resolve"/> 会重新扫一遍缓存目录，列表就能读到刚下载的文件。
+    /// </summary>
+    internal static void ResetMemo()
     {
         lock (Gate)
             Memo.Clear();
+    }
+
+    /// <summary>
+    /// 清内存 memo 并删掉整个图标缓存目录。这是“清除图标缓存”语义，
+    /// 不要在预热完成后调用——那会把刚下载的图标删掉。
+    /// </summary>
+    internal static void ClearCache()
+    {
+        ResetMemo();
         LauncherPaths.DeleteTree(LauncherPaths.IconCacheDir);
     }
 

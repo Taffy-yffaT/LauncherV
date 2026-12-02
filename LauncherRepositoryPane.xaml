@@ -86,28 +86,6 @@
                         </Button>
                     </StackPanel>
                 </Border>
-                <Border x:Name="LocalRepositoryCard" Style="{StaticResource RepositoryCardStyle}">
-                    <Border.RenderTransform><TranslateTransform x:Name="LocalRepositoryMotion" /></Border.RenderTransform>
-                    <Grid ColumnSpacing="11" RowSpacing="7">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                        <FontIcon x:Name="LocalRepositoryIcon" Grid.RowSpan="2" Glyph="&#xE8B7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                  FontSize="17" Foreground="{StaticResource RepositoryAccentBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-                        <TextBlock x:Name="LocalRepositoryHeading" Grid.Column="1" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="{StaticResource RepositoryTextBrush}" TextWrapping="Wrap" />
-                        <Border x:Name="LocalRepositoryCountBadge" Grid.Column="2" Padding="7,2" CornerRadius="4" Background="{StaticResource RepositoryAccentSoftBrush}"
-                                VerticalAlignment="Top">
-                            <TextBlock x:Name="LocalRepositoryCount" FontSize="10" FontWeight="SemiBold"
-                                       Foreground="{StaticResource RepositoryOnAccentSoftBrush}" />
-                        </Border>
-                        <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Spacing="2">
-                            <TextBlock x:Name="LocalRepositoryEmptyTitle" FontSize="12" FontWeight="SemiBold"
-                                       Foreground="{StaticResource RepositoryMutedBrush}" TextWrapping="Wrap" />
-                            <TextBlock x:Name="LocalRepositoryEmptyBody" FontSize="11" Foreground="{StaticResource RepositoryMutedBrush}"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
                 <Border x:Name="ActionNotice" Padding="10,8" Background="{StaticResource RepositoryAccentSoftBrush}"
                         BorderBrush="{StaticResource RepositoryLineBrush}" BorderThickness="1" CornerRadius="5"
                         Visibility="Collapsed" Opacity="0" AutomationProperties.LiveSetting="Polite">
@@ -122,6 +100,9 @@
                     <TextBlock x:Name="CandidatesDescription" FontSize="11" Foreground="{StaticResource RepositoryMutedBrush}"
                                TextWrapping="Wrap" />
                 </StackPanel>
+                <!-- 空状态：仓库列表没有可部署项目时的轻量提示，取代原来的“可用仓库”卡片。 -->
+                <TextBlock x:Name="RepositoryEmptyText" FontSize="11" Foreground="{StaticResource RepositoryMutedBrush}"
+                           TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                 <StackPanel x:Name="RepositoryListPanel" Spacing="7" XYFocusKeyboardNavigation="Enabled">
                     <StackPanel.ChildrenTransitions>
                         <TransitionCollection><EntranceThemeTransition FromVerticalOffset="8"/><RepositionThemeTransition /></TransitionCollection>

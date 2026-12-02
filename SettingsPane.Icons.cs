@@ -12,9 +12,9 @@ public sealed partial class SettingsPane
     {
         try
         {
-            // Icons are resolved per call, so clearing the memo is all it takes for
-            // the rebuilt rows to pick up the freshly downloaded files.
-            LauncherIcons.ClearCache();
+            // 只清内存 memo：图标已经下载到磁盘，这里绝不能调 ClearCache（那会删掉刚下载的文件）。
+            // 清掉 memo 后 ReloadRepositoryRows 重建行时 Resolve 会重新扫缓存目录读到新图标。
+            LauncherIcons.ResetMemo();
             RepositorySettingsControl.ReloadRepositoryRows();
         }
         catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException

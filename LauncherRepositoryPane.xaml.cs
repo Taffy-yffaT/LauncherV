@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
 
@@ -155,10 +156,8 @@ public sealed partial class LauncherRepositoryPane : UserControl
         RepositoryDescription.Text = Get("repositoryDescription");
         DemoBannerTitle.Text = Get("repositoryDemoBannerTitle");
         DemoBannerBody.Text = Get("repositoryDemoBannerBody");
-        LocalRepositoryHeading.Text = Get("repositoryLocalHeading");
-        LocalRepositoryCount.Text = string.Format(Get("repositoryLocalCountFormat"), _rows.Count);
-        LocalRepositoryEmptyTitle.Text = Get("repositoryLocalEmptyTitle");
-        LocalRepositoryEmptyBody.Text = Get("repositoryLocalEmptyBody");
+        // 空状态文案：标题 + 正文拼一行，复用原有两条 key，不再有“可用仓库”卡片。
+        RepositoryEmptyText.Text = $"{Get("repositoryLocalEmptyTitle")}：{Get("repositoryLocalEmptyBody")}";
         CandidatesHeading.Text = Get("repositoryCandidatesHeading");
         CandidatesDescription.Text = Get("repositoryCandidatesDescription");
         DemoProgressTitle.Text = Get("repositoryDemoProgressTitle");
@@ -214,14 +213,6 @@ public sealed partial class LauncherRepositoryPane : UserControl
         DemoBannerTitle.Foreground = onAccentSoft;
         DemoBannerBody.Foreground = onAccentSoft;
         DemoBannerIcon.Foreground = onAccentSoft;
-        LocalRepositoryCard.Background = card;
-        LocalRepositoryCard.BorderBrush = line;
-        LocalRepositoryHeading.Foreground = text;
-        LocalRepositoryCount.Foreground = onAccentSoft;
-        LocalRepositoryCountBadge.Background = accentSoft;
-        LocalRepositoryEmptyTitle.Foreground = muted;
-        LocalRepositoryEmptyBody.Foreground = muted;
-        LocalRepositoryIcon.Foreground = accent;
         foreach (var button in new[]
                  {
                      SavesBrowseButton, SavesBackupButton, SavesRefreshButton,
@@ -235,6 +226,7 @@ public sealed partial class LauncherRepositoryPane : UserControl
         SavesActionNoticeText.Foreground = accent;
         CandidatesHeading.Foreground = title;
         CandidatesDescription.Foreground = muted;
+        RepositoryEmptyText.Foreground = muted;
         DemoProgressCard.Background = card;
         DemoProgressCard.BorderBrush = line;
         DemoProgressTitle.Foreground = text;
@@ -264,7 +256,7 @@ public sealed partial class LauncherRepositoryPane : UserControl
             row.Card.BorderBrush = line;
             row.NameText.Foreground = text;
             row.Status.Foreground = muted;
-            row.RepositoryIcon.Foreground = accent;
+            row.ApplyIconPalette(accentSoft, accent);
             row.ApplyChipPalette(accentSoft, accent);
             row.InstallButton.Background = accentSoft;
             row.InstallIcon.Foreground = onAccentSoft;
@@ -301,16 +293,15 @@ public sealed partial class LauncherRepositoryPane : UserControl
         var catalog = LauncherRuntime.Catalog;
         // 只列可部署的仓库（适配清单声明了可直接部署的构建产物），不再混入仅编译或未适配的档案条目。
         var projects = catalog.DeployableProjects().Take(24).ToList();
-        LocalRepositoryCount.Text = string.Format(Get("repositoryLocalCountFormat"), projects.Count);
-        var emptyVisibility = projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        LocalRepositoryEmptyTitle.Visibility = emptyVisibility;
-        LocalRepositoryEmptyBody.Visibility = emptyVisibility;
+        // “可用仓库”卡片已删除：没有可部署项目时只在列表位置留一行轻提示。
+        RepositoryEmptyText.Visibility = projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var project in projects)
         {
-            var row = new RepositoryRow(project.Repo, false, project.Brands);
+            var row = new RepositoryRow(project.Repo, false, project.Brands, project.IconPath);
             row.NameText.Text = project.Title.Length > 0 ? project.Title : project.Repo;
             row.Status.Text = DescribeProject(project);
+            row.ApplyIconPalette(_accentSoftBrush, _accentBrush);
             row.ApplyChipPalette(_accentSoftBrush, _accentBrush);
             if (project.Installed)
             {
@@ -337,8 +328,6 @@ public sealed partial class LauncherRepositoryPane : UserControl
         var adapter = LauncherRuntime.AdapterFor(project.Repo);
         if (adapter is null)
             return Get("repositoryStatusUnknown");
-        if (LauncherBuild.IsBuildable(adapter) && !adapter.Deployable)
-            return Get("repositoryRowBuildOnly");
         if (!adapter.Deployable)
             return adapter.SkipReason.Length > 0 ? adapter.SkipReason : Get("repositoryRowUnavailable");
         return project.Stars > 0
@@ -755,8 +744,7 @@ public sealed partial class LauncherRepositoryPane : UserControl
         "repositoryDescription" => "从云档案与内置清单读取仓库，按需部署到本地端口目录。",
         "repositoryDemoBannerTitle" => "部署来源",
         "repositoryDemoBannerBody" => "仓库列表来自云档案与内置适配清单；部署只下载元数据声明的发布包，写入端口目录。",
-        "repositoryLocalHeading" => "可用仓库",
-        "repositoryLocalCountFormat" => "{0} 个仓库",
+        // “可用仓库”卡片已删除；空状态复用原来的标题/正文两条 key。
         "repositoryLocalEmptyTitle" => "没有可用的仓库",
         "repositoryLocalEmptyBody" => "云档案为空且内置清单没有可部署的仓库；请在“云服务”里刷新档案。",
         "repositoryCandidatesHeading" => "支持仓库",
@@ -799,8 +787,11 @@ public sealed partial class LauncherRepositoryPane : UserControl
     private sealed class RepositoryRow
     {
         private readonly List<(Border Frame, TextBlock Label)> _chips = [];
+        private readonly Border _iconFrame;
+        private readonly Image _icon;
+        private readonly FontIcon _iconFallback;
 
-        public RepositoryRow(string name, bool showUpdatePreview, IReadOnlyList<string> brands)
+        public RepositoryRow(string name, bool showUpdatePreview, IReadOnlyList<string> brands, string iconPath)
         {
             Name = name;
             Card = new Border
@@ -817,16 +808,38 @@ public sealed partial class LauncherRepositoryPane : UserControl
             RootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Card.Child = RootGrid;
 
-            RepositoryIcon = new FontIcon
+            // 项目图标：Image 铺满 22x22 的圆角框；档案里没有图标（或解码失败）时退回仓库字形。
+            // 圆角裁剪靠外层 Border：只有 Border 会把子元素裁到 CornerRadius。
+            _icon = new Image
             {
-                Glyph = "\uE8B7",
-                FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-                FontSize = 16,
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 2, 0, 0)
+                Stretch = Stretch.UniformToFill,
+                Visibility = Visibility.Collapsed,
             };
-            Grid.SetRowSpan(RepositoryIcon, 2);
-            RootGrid.Children.Add(RepositoryIcon);
+            AutomationProperties.SetAccessibilityView(_icon,
+                Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            _iconFallback = new FontIcon
+            {
+                Glyph = RepositoryGlyph,
+                FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                FontSize = 12,
+            };
+            _iconFrame = new Border
+            {
+                Width = 22,
+                Height = 22,
+                CornerRadius = new CornerRadius(5),
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 2, 0, 0),
+            };
+            var iconHost = new Grid();
+            iconHost.Children.Add(_icon);
+            iconHost.Children.Add(_iconFallback);
+            _iconFrame.Child = iconHost;
+            // 位图解码是异步的：文件损坏时不会在 SetIcon 里抛异常，只能靠这个回调退回字形。
+            _icon.ImageFailed += (_, _) => ShowFallback();
+            Grid.SetRowSpan(_iconFrame, 2);
+            RootGrid.Children.Add(_iconFrame);
+            SetIcon(iconPath);
 
             Main = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(Main, 1);
@@ -916,13 +929,15 @@ public sealed partial class LauncherRepositoryPane : UserControl
 
         }
 
+        /// <summary>没有项目图标时用的仓库字形（Segoe Fluent Icons 的“库”）。</summary>
+        private const string RepositoryGlyph = "\uE8B7";
+
         public string Name { get; }
         public Border Card { get; }
         public Grid RootGrid { get; }
         public StackPanel Main { get; }
         public StackPanel BrandChips { get; }
         public StackPanel Actions { get; }
-        public FontIcon RepositoryIcon { get; }
         public TextBlock NameText { get; }
         public TextBlock Status { get; }
         public TextBlock DemoStatus { get; }
@@ -938,6 +953,51 @@ public sealed partial class LauncherRepositoryPane : UserControl
                 frame.Background = background;
                 label.Foreground = foreground;
             }
+        }
+
+        /// <summary>图标框与回退字形跟随调色板：底色用柔和强调色，字形用强调色。</summary>
+        internal void ApplyIconPalette(Brush background, Brush foreground)
+        {
+            _iconFrame.Background = background;
+            _iconFallback.Foreground = foreground;
+        }
+
+        /// <summary>
+        /// 载入本地图标文件；路径为空、文件不存在时直接保留回退字形。
+        /// 位图解码是异步的，损坏文件由构造函数里挂的 ImageFailed 回调退回字形。
+        /// </summary>
+        internal void SetIcon(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                ShowFallback();
+                return;
+            }
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    ShowFallback();
+                    return;
+                }
+                // 与仓库选择器同一个解码尺寸，列表里不需要原始分辨率的位图。
+                var image = new BitmapImage { DecodePixelWidth = 48 };
+                image.UriSource = new Uri(Path.GetFullPath(path));
+                _icon.Source = image;
+                _icon.Visibility = Visibility.Visible;
+                _iconFallback.Visibility = Visibility.Collapsed;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException
+                                              or ArgumentException or NotSupportedException or UriFormatException)
+            {
+                ShowFallback();
+            }
+        }
+
+        private void ShowFallback()
+        {
+            _icon.Visibility = Visibility.Collapsed;
+            _iconFallback.Visibility = Visibility.Visible;
         }
     }
 }
