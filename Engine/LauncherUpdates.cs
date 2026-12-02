@@ -208,36 +208,21 @@ internal static class LauncherUpdates
         var settings = LauncherSettingsStore.Current;
         var result = new UpdateCheckResult { CheckedAt = DateTime.UtcNow.ToString("o") };
         int skipped = 0;
+        // 源码编译功能已移除：第三个参数只为保持既有调用签名，不再影响检查范围。
+        _ = includeSourceBuilds;
 
         foreach (var (repo, entry) in settings.Installed.ToArray())
         {
             cancellation.ThrowIfCancellationRequested();
             if (entry.IsAdopted)
                 continue;
-            if (entry.IsBuilt && !includeSourceBuilds)
+            // 历史遗留的源码编译端口没有可对比的 Release，直接跳过。
+            if (entry.IsBuilt)
                 continue;
 
             result.CheckedCount += 1;
             try
             {
-                if (entry.IsBuilt)
-                {
-                    var buildUpdate = await LauncherBuild.CheckBuildUpdateAsync(repo, entry, cancellation)
-                        .ConfigureAwait(false);
-                    if (buildUpdate.HasUpdate)
-                    {
-                        result.Updates.Add(new UpdateCandidate
-                        {
-                            Repo = repo,
-                            Title = repo,
-                            CurrentVersion = buildUpdate.Current,
-                            LatestVersion = buildUpdate.Latest,
-                            PublishedAt = buildUpdate.Date,
-                        });
-                    }
-                    continue;
-                }
-
                 var releases = await LauncherDeploy.FetchReleasesAsync(repo, cancellation).ConfigureAwait(false);
                 var diff = DiffRelease(entry, releases);
                 if (diff.Release is null)
@@ -307,22 +292,13 @@ internal static class LauncherUpdates
         if (adapter is null)
             return new DeployOutcome { Error = "没有该仓库的适配配置" };
 
-        var settings = LauncherSettingsStore.Current;
-        DeployOutcome outcome;
-        if (settings.FindInstalled(repo) is { IsBuilt: true })
-        {
-            var build = await LauncherBuild.BuildPortAsync(job, adapter, cancellation).ConfigureAwait(false);
-            outcome = new DeployOutcome { Port = build.Port, Error = build.Ok ? null : build.Error };
-        }
-        else
-        {
-            outcome = await LauncherDeploy.DeployAsync(job, adapter, catalog, preferGithub: true, cancellation)
-                .ConfigureAwait(false);
-        }
+        // 源码编译功能已移除：所有端口都按 Release 产物重新部署。
+        DeployOutcome outcome = await LauncherDeploy.DeployAsync(job, adapter, catalog, preferGithub: true, cancellation)
+            .ConfigureAwait(false);
 
         if (outcome.Ok)
         {
-            settings = LauncherSettingsStore.Current;
+            var settings = LauncherSettingsStore.Current;
             if (settings.Precompile.ClearOnVersionChange && settings.SeenVersions.TryGetValue(repo, out var seen) &&
                 seen.Length > 0 && !string.Equals(seen, outcome.Port?.Version, StringComparison.Ordinal))
             {

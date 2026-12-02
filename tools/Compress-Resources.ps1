@@ -17,7 +17,6 @@ $map = @(
     @{ Source = 'launcher-defaults.json';           Target = 'launcher-defaults.json.gz' },
     @{ Source = 'launcher-strings.json';            Target = 'launcher-strings.json.gz' },
     @{ Source = 'Resources/adapters.json';          Target = 'adapters.json.gz' },
-    @{ Source = 'Resources/build-recipes.json';     Target = 'build-recipes.json.gz' },
     @{ Source = 'Resources/seed/dashboard.json';    Target = 'seed-dashboard.json.gz' }
 )
 

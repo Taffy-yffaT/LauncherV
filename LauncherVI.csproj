@@ -41,7 +41,6 @@
     <EmbeddedResource Include="Resources/compiled/launcher-defaults.json.gz" LogicalName="LauncherVI.DefaultConfig" />
     <EmbeddedResource Include="Resources/compiled/launcher-strings.json.gz" LogicalName="LauncherVI.Strings" />
     <EmbeddedResource Include="Resources/compiled/adapters.json.gz" LogicalName="LauncherVI.Engine.adapters.json" />
-    <EmbeddedResource Include="Resources/compiled/build-recipes.json.gz" LogicalName="LauncherVI.Engine.build-recipes.json" />
     <EmbeddedResource Include="Resources/compiled/seed-dashboard.json.gz" LogicalName="LauncherVI.Engine.seed-dashboard.json" />
     <None Update="Resources/seed/icons/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Register-LauncherProtocol.ps1;Unregister-LauncherProtocol.ps1"

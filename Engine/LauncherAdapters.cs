@@ -177,8 +177,9 @@ internal sealed class LauncherAdapter
         string skipReason = obj["skipReason"]?.GetValue<string>() ?? string.Empty;
         if (skipReason.Length == 0 && !deployable)
         {
+            // 源码编译功能已移除：只发布源码、没有 Release 产物的工程现在确实无法部署。
             skipReason = strategy == "build-from-source"
-                ? "没有 Release 产物，可下载源码自动编译部署"
+                ? "只有源码，没有可直接部署的 Release 产物"
                 : "该工程未发布可直接部署的构建产物";
         }
 
@@ -443,7 +444,6 @@ internal sealed class LauncherAdapterRegistry
     }
 
     internal IEnumerable<LauncherAdapter> Deployable() => List().Where(adapter => adapter.Deployable);
-    internal IEnumerable<LauncherAdapter> Buildable() => List().Where(adapter => adapter.Buildable);
 
     /// <summary>Install / refresh a remote adapter document from a URL.</summary>
     internal async Task<int> InstallRemoteAsync(string url, CancellationToken cancellation)

@@ -50,13 +50,10 @@ public sealed partial class MainWindow
             return string.Format(CultureInfo.CurrentCulture, _text.Get("repositoryRowInstalled"), installed.Version);
 
         var project = LauncherRuntime.Catalog.Find(repo);
-        var adapter = LauncherRuntime.AdapterFor(repo);
         if (project is { Deployable: true })
             return project.Stars > 0
                 ? string.Format(CultureInfo.CurrentCulture, _text.Get("repositoryRowAvailable"), project.Stars)
                 : _text.Get("repositoryRowAvailableNoStars");
-        if (adapter is not null && LauncherBuild.IsBuildable(adapter))
-            return _text.Get("repositoryRowBuildOnly");
         return _text.Get("repositoryRowUnavailable");
     }
 
