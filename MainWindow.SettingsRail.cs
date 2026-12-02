@@ -18,13 +18,10 @@ public sealed partial class MainWindow
         ("general", "\uE713", ""),
         ("account", "\uE77B", ""),
         ("connection", "\uE839", ""),
-        ("repositorySection", "\uE8B7", "settingsGroupGame"),
         ("gameDirectory", "\uE8B7", "settingsGroupGame"),
         ("launchParams", "\uE9D9", "settingsGroupGame"),
         ("savesSection", "\uE74E", "settingsGroupGame"),
         ("precompile", "\uE945", "settingsGroupGame"),
-        ("updates", "\uE895", "settingsGroupDeploy"),
-        ("sourceBuild", "\uE756", "settingsGroupDeploy"),
         ("personalization", "\uE790", "settingsGroupLook"),
         ("about", "\uE946", "settingsGroupLook")
     ];

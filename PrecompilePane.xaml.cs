@@ -36,11 +36,14 @@ public sealed partial class PrecompilePane : UserControl
     private bool _loading = true;
     private LauncherJob? _job;
     private CancellationTokenSource? _cancellation;
+    // 缓存目录统计的代际号：每次刷新自增，过期的后台结果据此丢弃。
+    private int _cacheSizeGeneration;
 
     public PrecompilePane()
     {
         InitializeComponent();
         Loaded += (_, _) => Refresh();
+        Unloaded += (_, _) => CancelPendingCacheSize();
     }
 
     internal void ApplyLocalization(LauncherText text)
@@ -125,19 +128,48 @@ public sealed partial class PrecompilePane : UserControl
         selector.SelectedIndex = 0;
     }
 
+    /// <summary>
+    /// 刷新缓存目录与占用大小。
+    /// UI 线程上只做零 IO 的赋值（先显示目录路径），目录遍历放到后台线程，
+    /// 否则切到本页时会同步递归遍历最多 20 万个文件，卡住界面约 1 秒。
+    /// </summary>
     private void UpdateCacheSize()
     {
         string dir = LauncherPrecompile.ResolveCacheDir(LauncherRuntime.Settings);
+        int generation = ++_cacheSizeGeneration;
+        // 统计期间先只显示路径，避免把上一次的大小留在界面上误导用户。
+        CacheSizeValue.Text = $"{dir} · …";
+        // 控件还没进可视树（启动阶段 ApplyLocalization 就会调到这里）时不启动遍历：
+        // Loaded 之后还会再 Refresh 一次，那时才真正统计，避免启动时白跑一遍磁盘。
+        if (!IsLoaded)
+            return;
+        _ = MeasureCacheSizeAsync(dir, generation);
+    }
+
+    private async Task MeasureCacheSizeAsync(string dir, int generation)
+    {
+        long bytes;
         try
         {
-            long bytes = Directory.Exists(dir) ? LauncherPaths.DirSize(dir) : 0;
-            CacheSizeValue.Text = $"{dir} · {LauncherPaths.FormatBytes(bytes)}";
+            // DirSize 是同步递归遍历，必须离开 UI 线程执行。
+            bytes = await Task.Run(() => Directory.Exists(dir) ? LauncherPaths.DirSize(dir) : 0)
+                .ConfigureAwait(true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            CacheSizeValue.Text = dir;
+            if (generation == _cacheSizeGeneration)
+                CacheSizeValue.Text = dir;
+            return;
         }
+
+        // 页面已切走、控件已卸载（Unloaded 会自增代次）或又发起了新的统计时，丢弃这次结果。
+        if (generation != _cacheSizeGeneration)
+            return;
+        CacheSizeValue.Text = $"{dir} · {LauncherPaths.FormatBytes(bytes)}";
     }
+
+    /// <summary>丢弃尚未完成的缓存统计结果（切页 / 卸载时调用）。</summary>
+    private void CancelPendingCacheSize() => _cacheSizeGeneration++;
 
     private void UpdateSupport()
     {
@@ -350,6 +382,8 @@ public sealed partial class PrecompilePane : UserControl
     internal void CancelPendingRun()
     {
         _cancellation?.Cancel();
+        // 切走预编译页时，尚未完成的缓存统计也没有意义了。
+        CancelPendingCacheSize();
     }
 
     internal void AnimateEntrance(bool reduceMotion)

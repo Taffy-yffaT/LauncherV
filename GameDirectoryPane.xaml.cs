@@ -22,11 +22,14 @@ public sealed partial class GameDirectoryPane : UserControl
     private Func<string, string> _loc = key => key;
     private bool _loading = true;
     private CancellationTokenSource? _scanCancellation;
+    // 校验结果的代次号：切页 / 重新刷新时自增，过期的后台结果据此丢弃。
+    private int _validationGeneration;
 
     public GameDirectoryPane()
     {
         InitializeComponent();
         Loaded += (_, _) => Refresh();
+        Unloaded += (_, _) => _validationGeneration++;
     }
 
     internal void ApplyLocalization(LauncherText text)
@@ -83,26 +86,64 @@ public sealed partial class GameDirectoryPane : UserControl
     private void UpdateValidation()
     {
         var settings = LauncherRuntime.Settings;
+        string gameDir = settings.GameDir;
+        int generation = ++_validationGeneration;
+        // 目录存在性与可执行文件路径都是单次 File.Exists，很廉价，同步给出即时反馈。
         string exePath = LauncherRuntime.GameExePath();
         ExeValue.Text = exePath.Length > 0 ? exePath : _loc("gameDirExeUnset");
-        string toml = settings.GameDir.Length > 0 ? LauncherScan.ReadVictoryToml(settings.GameDir) : string.Empty;
-        TomlValue.Text = toml.Length > 0 ? toml : _loc("gameDirTomlUnset");
-        RevealButton.IsEnabled = settings.GameDir.Length > 0 && Directory.Exists(settings.GameDir);
+        RevealButton.IsEnabled = gameDir.Length > 0 && Directory.Exists(gameDir);
 
-        if (settings.GameDir.Length == 0)
+        if (gameDir.Length == 0)
         {
+            TomlValue.Text = _loc("gameDirTomlUnset");
             ValidateStatus.Text = _loc("gameDirStatusUnset");
             return;
         }
-        if (!Directory.Exists(settings.GameDir))
+        if (!Directory.Exists(gameDir))
         {
+            TomlValue.Text = _loc("gameDirTomlUnset");
             ValidateStatus.Text = _loc("gameDirStatusMissing");
             return;
         }
-        var (ok, error, exe) = LauncherScan.ValidateGameDir(settings.GameDir);
-        ValidateStatus.Text = ok
-            ? string.Format(_loc("gameDirStatusOk"), Path.GetFileName(exe))
-            : error;
+
+        // 读取 victory.toml 与枚举游戏目录里的 *.exe 是真正的同步磁盘 IO，
+        // 放到后台线程执行，避免切页时卡住 UI。
+        // 控件还没进可视树（启动阶段 ApplyLocalization 就会调到这里）时不启动校验：
+        // Loaded 之后还会再 Refresh 一次，那时才真正读盘。
+        if (!IsLoaded)
+        {
+            TomlValue.Text = _loc("gameDirTomlUnset");
+            return;
+        }
+        _ = ValidateGameDirAsync(gameDir, generation);
+    }
+
+    private async Task ValidateGameDirAsync(string gameDir, int generation)
+    {
+        (string Toml, bool Ok, string Error, string Exe) result;
+        try
+        {
+            result = await Task.Run(() =>
+            {
+                string toml = LauncherScan.ReadVictoryToml(gameDir);
+                var (ok, error, exe) = LauncherScan.ValidateGameDir(gameDir);
+                return (toml, ok, error, exe);
+            }).ConfigureAwait(true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            if (generation == _validationGeneration)
+                ValidateStatus.Text = error.Message;
+            return;
+        }
+
+        // 页面已切走、控件已卸载（Unloaded 会自增代次）或又发起了新的校验时，丢弃这次结果。
+        if (generation != _validationGeneration)
+            return;
+        TomlValue.Text = result.Toml.Length > 0 ? result.Toml : _loc("gameDirTomlUnset");
+        ValidateStatus.Text = result.Ok
+            ? string.Format(_loc("gameDirStatusOk"), Path.GetFileName(result.Exe))
+            : result.Error;
     }
 
     private void UpdateDetected()
