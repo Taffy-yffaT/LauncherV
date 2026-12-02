@@ -15,16 +15,21 @@ public sealed partial class MainWindow
     private void InitializeLabels()
     {
         LaunchLabel.Text = _text.Get("launch");
-        MoreEmptyText.Text = _text.Get("moreEmpty");
         RepositoryPicker.ApplyLocalization(_text);
         RepositoryPickerPanel.ApplyLocalization(_text);
+        ConsolePane.ApplyLocalization(_text);
+        ParamsFlyout.ApplyLocalization(_text);
         ApplyDashboardShortcutLocalization();
         string settings = _text.Get("settings");
         AutomationProperties.SetName(SettingsButton, settings);
         ToolTipService.SetToolTip(SettingsButton, settings);
         AutomationProperties.SetName(LaunchButton, LaunchLabel.Text);
-        AutomationProperties.SetName(MoreButton, _text.Get("more"));
-        ToolTipService.SetToolTip(MoreButton, _text.Get("more"));
+        string paramsLabel = _text.Get("paramsFlyoutHeading");
+        AutomationProperties.SetName(ParamsButton, paramsLabel);
+        ToolTipService.SetToolTip(ParamsButton, paramsLabel);
+        string consoleLabel = _text.Get("consoleHeading");
+        AutomationProperties.SetName(ConsoleButton, consoleLabel);
+        ToolTipService.SetToolTip(ConsoleButton, consoleLabel);
     }
 
     private void ApplyConfiguration(LauncherConfiguration config)

@@ -51,6 +51,9 @@ public sealed partial class MainWindow : Window
         RepositoryPicker.AttachPanel(RepositoryPickerPanel);
         RepositoryPicker.OpenRequested += (_, _) => RepositoryPickerPanel.Show(SelectedRepository);
         RepositoryPicker.SelectionChanged += RepositoryPicker_SelectionChanged;
+        // 面板与按钮的过渡都尊重系统“减少动画”设置。
+        RepositoryPicker.ReduceMotion = _reduceMotion;
+        RepositoryPickerPanel.ReduceMotion = _reduceMotion;
         InitializeAvatarMenu();
         ShowGreetingPresence(null, loading: true);
         InitializeAppearance();
@@ -75,6 +78,11 @@ public sealed partial class MainWindow : Window
             ApplySettingsRail();
             RefreshRepositoryList();
         };
+        // 运行日志二级界面关闭后恢复主界面交互，与设置面板同一套语义。
+        ConsolePane.Dismissed += (_, _) => SetMainInteractive(true);
+        // 画面参数浮层是轻量覆盖层，关闭后只恢复交互，不需要刷新整页。
+        ParamsFlyout.Dismissed += (_, _) => SetMainInteractive(true);
+        ParamsFlyout.ParamsChanged += (_, _) => UpdateLaunchHint();
         InitializeUpdateSupport();
         InitializePortUpdates();
         StartIconPrefetch();
@@ -119,7 +127,7 @@ public sealed partial class MainWindow : Window
         ThemePlayback.PlaybackPresentationChanged += SetThemePlaybackPresentation;
         TitleBar.Loaded += (_, _) => UpdateCaptionInset();
         TitleBar.SizeChanged += (_, _) => UpdateCaptionInset();
-        FallbackCaptionButtons.SizeChanged += (_, _) => UpdateCaptionInset();
+        TitleBarRight.SizeChanged += (_, _) => UpdateCaptionInset();
         AutomationProperties.SetName(FallbackMinimizeButton, _text.Get("captionMinimize"));
         AutomationProperties.SetName(FallbackCloseButton, _text.Get("close"));
         ToolTipService.SetToolTip(FallbackMinimizeButton, _text.Get("captionMinimize"));
@@ -214,7 +222,9 @@ public sealed partial class MainWindow : Window
 
         double scale = root.RasterizationScale;
         CaptionInset.Width = new GridLength(ExtendsContentIntoTitleBar ? AppWindow.TitleBar.RightInset / scale : 0);
-        _captionDragWidth = (int)((TitleBar.ActualWidth - FallbackCaptionButtons.ActualWidth) * scale);
+        // 标题栏右侧现在除了窗口控制按钮还有日志入口，两者都要从可拖拽区域里扣掉，
+        // 否则拖动窗口会误触按钮。
+        _captionDragWidth = (int)((TitleBar.ActualWidth - TitleBarRight.ActualWidth) * scale);
         _captionDragHeight = (int)(TitleBar.ActualHeight * scale);
         _captionTopResizeInset = (int)Math.Ceiling(5 * scale);
     }
@@ -365,7 +375,7 @@ public sealed partial class MainWindow : Window
             if (string.Equals(probe, "repository", StringComparison.OrdinalIgnoreCase))
                 RepositoryPickerPanel.Show(SelectedRepository);
             else if (string.Equals(probe, "console", StringComparison.OrdinalIgnoreCase))
-                LauncherConsoleWindow.Show();
+                OpenConsolePane();
         });
     }
 
@@ -430,7 +440,7 @@ public sealed partial class MainWindow : Window
     {
         _spatialControls.AddRange(new Control[]
         {
-            GreetingAvatarButton, RepositoryPicker, SettingsButton, LaunchButton, MoreButton
+            GreetingAvatarButton, RepositoryPicker, SettingsButton, LaunchButton, ParamsButton
         });
         Stage.PreviewKeyDown += SpatialControl_PreviewKeyDown;
         foreach (Control control in _spatialControls)

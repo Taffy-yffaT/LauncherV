@@ -58,7 +58,20 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
-                <StackPanel x:Name="FallbackCaptionButtons" Grid.Column="1" Orientation="Horizontal" Visibility="Collapsed">
+                <StackPanel x:Name="TitleBarRight" Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                            VerticalAlignment="Center">
+                    <!-- 运行日志入口从「更多」浮层移到标题栏右侧：日志是随时要看的东西，
+                         藏在二级菜单里太深；独立按钮也让「更多」回归它本来的任务列表职责。 -->
+                    <Button x:Name="ConsoleButton" Width="34" Height="34" Padding="0" Background="Transparent"
+                            BorderThickness="0" Foreground="{StaticResource MutedBrush}" CornerRadius="6"
+                            Margin="0,0,6,0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            FocusVisualPrimaryBrush="{StaticResource FocusBrush}" FocusVisualSecondaryBrush="{StaticResource FocusHaloBrush}"
+                            AutomationProperties.AutomationId="ConsoleButton" Click="ConsoleButton_Click"
+                            ToolTipService.ToolTip="运行日志">
+                        <FontIcon Glyph="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" />
+                    </Button>
+                    <StackPanel x:Name="FallbackCaptionButtons" Orientation="Horizontal" Visibility="Collapsed">
                     <Button x:Name="FallbackMinimizeButton" Style="{StaticResource FallbackCaptionButtonStyle}"
                             AutomationProperties.AutomationId="FallbackMinimizeButton" Click="FallbackMinimize_Click">
                         <FontIcon FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Glyph="&#xE921;" />
@@ -67,6 +80,7 @@
                             AutomationProperties.AutomationId="FallbackCloseButton" Click="FallbackClose_Click">
                         <FontIcon FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Glyph="&#xE8BB;" />
                     </Button>
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Border>
@@ -220,6 +234,20 @@
                         <FontIcon Glyph="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="21" />
                     </Button>
 
+                    <!-- 画面参数入口：取代原来的「更多」按钮。箭头朝左指向启动按钮，
+                         点击从右侧滑出画面参数调节面板；运行中任务列表已并入运行日志页。 -->
+                    <Button x:Name="ParamsButton" Grid.Row="1" Grid.Column="2" Padding="0"
+                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                            Foreground="{StaticResource TextBrush}" CornerRadius="7" RenderTransformOrigin="0.5,0.5"
+                            FocusVisualPrimaryBrush="{StaticResource FocusBrush}" FocusVisualSecondaryBrush="{StaticResource FocusHaloBrush}"
+                            AutomationProperties.AutomationId="ParamsButton" Click="ParamsButton_Click"
+                            ToolTipService.ToolTip="画面参数">
+                        <Button.RenderTransform><ScaleTransform /></Button.RenderTransform>
+                        <FontIcon Glyph="&#xE76B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" />
+                    </Button>
+
                     <Button x:Name="LaunchButton" Grid.Row="1" Grid.Column="1" Padding="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             Background="{StaticResource AccentBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
@@ -244,38 +272,15 @@
                         </StackPanel>
                     </Button>
 
-                    <Button x:Name="MoreButton" Grid.Row="1" Grid.Column="2" Padding="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                            Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
-                            Foreground="{StaticResource TextBrush}" CornerRadius="7" FocusVisualPrimaryBrush="{StaticResource FocusBrush}"
-                            FocusVisualSecondaryBrush="{StaticResource FocusHaloBrush}" AutomationProperties.AutomationId="MoreButton" RenderTransformOrigin="0.5,0.5">
-                        <Button.RenderTransform><ScaleTransform /></Button.RenderTransform>
-                        <FontIcon Glyph="&#xE70E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" />
-                        <Button.Flyout>
-                            <Flyout Placement="TopEdgeAlignedRight" Opening="MoreFlyout_Opening">
-                                <StackPanel x:Name="MoreFlyoutPanel" Spacing="7" MinWidth="252" MaxWidth="330">
-                                    <TextBlock x:Name="MoreEmptyText" Foreground="{StaticResource MutedBrush}" FontSize="13"
-                                               TextWrapping="Wrap" />
-                                    <StackPanel x:Name="MoreTasksPanel" Spacing="6" Visibility="Collapsed" />
-                                    <Button x:Name="MoreConsoleButton" HorizontalAlignment="Stretch" MinHeight="32"
-                                            Padding="10,4" CornerRadius="5" BorderThickness="0"
-                                            Background="{StaticResource BadgeBrush}" Foreground="{StaticResource TextBrush}"
-                                            Click="MoreConsoleButton_Click"
-                                            AutomationProperties.AutomationId="MoreConsoleButton" />
-                                    <Button x:Name="MoreCancelAllButton" HorizontalAlignment="Stretch" MinHeight="32"
-                                            Padding="10,4" CornerRadius="5" BorderThickness="0"
-                                            Background="{StaticResource BadgeBrush}" Foreground="{StaticResource TextBrush}"
-                                            Visibility="Collapsed" Click="MoreCancelAllButton_Click"
-                                            AutomationProperties.AutomationId="MoreCancelAllButton" />
-                                </StackPanel>
-                            </Flyout>
-                        </Button.Flyout>
-                    </Button>
                 </Grid>
             </Grid>
               </Grid>
               <local:LauncherRepositoryPickerPanel x:Name="RepositoryPickerPanel" Canvas.ZIndex="8" />
-              <local:SettingsPane x:Name="PreferencesPane" />
+              <!-- 画面参数浮层贴在启动按钮一侧，层级高于主页但低于设置/日志。 -->
+              <local:LaunchParamsFlyoutPane x:Name="ParamsFlyout" Canvas.ZIndex="7" />
+              <local:SettingsPane x:Name="PreferencesPane" Canvas.ZIndex="9" />
+              <!-- 运行日志改为应用内二级界面（原独立窗口已移除），层级高于设置面板。 -->
+              <local:LauncherConsolePane x:Name="ConsolePane" Canvas.ZIndex="9" />
             </Grid>
           </Viewbox>
         </Grid>

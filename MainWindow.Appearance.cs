@@ -174,15 +174,50 @@ public sealed partial class MainWindow
             _appearance = _appearance with { UiScale = _appearance.EffectiveScalePercent(ContentViewport.ActualWidth, ContentViewport.ActualHeight) };
         ResizeScaledContent(ContentViewport.ActualWidth, ContentViewport.ActualHeight);
         PreferencesPane.ApplyAppearance(_appearance, _palette, _text, _highContrast, _account is not null, accountStyle);
+        ApplyConsolePalette();
+        ApplyParamsFlyoutPalette();
         ApplySettingsRail();
         ApplyDashboardCardsPalette(_palette, _highContrast);
         ApplyRepositoryPickerPalette(_palette, _highContrast);
         RefreshNicknameRankBadges();
     }
 
-    private static void SetBrush(ResourceDictionary resources, string key, Color color)    {
+    private static void SetBrush(ResourceDictionary resources, string key, Color color)
+    {
         if (resources[key] is SolidColorBrush brush && brush.Color != color)
             brush.Color = color;
+    }
+
+    /// <summary>
+    /// 运行日志二级界面跟随外壳调色板。日志正文区用比卡片更深/更浅的专用底色，
+    /// 保证等宽字体在小字号下也有足够对比度。
+    /// </summary>
+    private void ApplyConsolePalette()
+    {
+        var logSurface = _highContrast ? _palette.Surface
+            : _palette.IsDark ? LauncherPalette.Mix(_palette.Surface, Colors.Black, 0.28)
+            : LauncherPalette.Mix(_palette.Surface, Colors.White, 0.45);
+        var logText = _highContrast ? _palette.Text
+            : _palette.IsDark ? LauncherPalette.Mix(_palette.Text, Colors.White, 0.18)
+            : LauncherPalette.Mix(_palette.Text, Colors.Black, 0.12);
+        ConsolePane.ApplyPalette(
+            new SolidColorBrush(_palette.Surface), new SolidColorBrush(_palette.Line),
+            new SolidColorBrush(_palette.Title), new SolidColorBrush(_palette.Text),
+            new SolidColorBrush(_palette.Muted), new SolidColorBrush(_palette.AccentStrong),
+            new SolidColorBrush(_palette.AccentSoft), new SolidColorBrush(logSurface),
+            new SolidColorBrush(logText));
+        ConsolePane.SetReduceMotion(_reduceMotion);
+    }
+
+    /// <summary>画面参数浮层跟随外壳调色板。</summary>
+    private void ApplyParamsFlyoutPalette()
+    {
+        ParamsFlyout.ApplyPalette(
+            new SolidColorBrush(_palette.Surface), new SolidColorBrush(_palette.Line),
+            new SolidColorBrush(_palette.Title), new SolidColorBrush(_palette.Text),
+            new SolidColorBrush(_palette.Muted), new SolidColorBrush(_palette.AccentStrong),
+            new SolidColorBrush(_palette.AccentSoft));
+        ParamsFlyout.SetReduceMotion(_reduceMotion);
     }
 
     private void ApplySystemAccentResources()
@@ -225,13 +260,6 @@ public sealed partial class MainWindow
                 control.CornerRadius = controlRadius;
         }
         VersionBadge.CornerRadius = badgeRadius;
-        if (MoreButton.Flyout is Flyout flyout)
-        {
-            flyout.FlyoutPresenterStyle = new Style(typeof(FlyoutPresenter))
-            {
-                Setters = { new Setter(Control.CornerRadiusProperty, overlayRadius) }
-            };
-        }
 
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
         {
