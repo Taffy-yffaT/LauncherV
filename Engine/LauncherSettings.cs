@@ -65,6 +65,12 @@ internal sealed class LaunchParamsSettings
     public int Framegen { get; set; }
     public string FgType { get; set; } = "auto";
     public int Fps { get; set; } = 1000;
+    /// <summary>光线追踪档位：off / low / medium / high / ultra。</summary>
+    public string RayTracing { get; set; } = "off";
+    /// <summary>纹理质量：low / medium / high / ultra。</summary>
+    public string TextureQuality { get; set; } = "high";
+    /// <summary>垂直同步：off / on / adaptive。</summary>
+    public string VSync { get; set; } = "off";
     public bool SeriesS { get; set; }
     public bool FramegenReady { get; set; }
     public List<LaunchSetEntry> ExtraSets { get; set; } = [];
@@ -274,6 +280,9 @@ internal sealed class LauncherSettings
             : "quality";
         Params.Framegen = Math.Clamp(Params.Framegen, 0, 6);
         Params.FgType = Params.FgType is "auto" or "fsr" or "fsr4" or "dlss" or "dlssg" or "none" ? Params.FgType : "auto";
+        Params.RayTracing = Params.RayTracing is "off" or "low" or "medium" or "high" or "ultra" ? Params.RayTracing : "off";
+        Params.TextureQuality = Params.TextureQuality is "low" or "medium" or "high" or "ultra" ? Params.TextureQuality : "high";
+        Params.VSync = Params.VSync is "off" or "on" or "adaptive" ? Params.VSync : "off";
         Params.Fps = Math.Clamp(Params.Fps <= 0 ? 1000 : Params.Fps, 30, 1000);
         Params.ExtraSets = (Params.ExtraSets ?? []).Where(entry => entry is not null && !string.IsNullOrWhiteSpace(entry.Name))
             .Take(64).ToList();

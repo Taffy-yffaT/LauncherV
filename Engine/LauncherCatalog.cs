@@ -504,6 +504,67 @@ internal static class LauncherGpuVendors
             return LauncherRepositoryBrands.Intel;
         return string.Empty;
     }
+
+    /// <summary>
+    /// 本机是否有 Blackwell 架构的 N 卡（RTX 50 系）。只有这一代原生支持 2 倍以上多帧生成，
+    /// 所以帧生成倍率档位要用它来决定提示是「可用」还是「可能不生效」。
+    /// 识别依据是驱动描述里的型号串（RTX 50xx / B100 等），取不到就按「未知」处理。
+    /// </summary>
+    internal static bool HasBlackwell
+    {
+        get
+        {
+            lock (BlackwellGate)
+            {
+                if (BlackwellCache is bool cached)
+                    return cached;
+                bool found = DetectBlackwell();
+                BlackwellCache = found;
+                return found;
+            }
+        }
+    }
+
+    private static readonly object BlackwellGate = new();
+    private static bool? BlackwellCache;
+
+    private static bool DetectBlackwell()
+    {
+        try
+        {
+            using var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(DisplayClassKey);
+            if (root is null)
+                return false;
+            foreach (string name in root.GetSubKeyNames())
+            {
+                if (name.Length != 4 || !name.All(char.IsAsciiDigit))
+                    continue;
+                using var adapter = root.OpenSubKey(name);
+                if (adapter is null)
+                    continue;
+                string text = $"{adapter.GetValue("ProviderName")} {adapter.GetValue("DriverDesc")}".Trim();
+                if (VirtualMarkers.Any(marker => text.Contains(marker, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                if (!text.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) &&
+                    !text.Contains("RTX", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                // RTX 50 系型号：RTX 5050/5060/5070/5080/5090 及其 Ti/Super 变体。
+                if (BlackwellModel.IsMatch(text))
+                    return true;
+            }
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException
+                                          or PlatformNotSupportedException)
+        {
+            LauncherLog.Write("gpu", $"读取 Blackwell 型号失败：{error.Message}");
+        }
+        return false;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex BlackwellModel =
+        new(@"RTX\s*50[5-9]0|RTX\s*50\d0\s*(Ti|SUPER)|Blackwell",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase |
+            System.Text.RegularExpressions.RegexOptions.Compiled);
 }
 
 /// <summary>

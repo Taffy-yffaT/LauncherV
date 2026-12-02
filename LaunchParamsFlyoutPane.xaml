@@ -1,0 +1,187 @@
+<UserControl
+    x:Class="LauncherVI.LaunchParamsFlyoutPane"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:LauncherVI"
+    Visibility="Collapsed" IsTabStop="True"
+    PreviewKeyDown="Pane_PreviewKeyDown">
+    <UserControl.Resources>
+        <!-- 默认全透明：真实颜色由 ApplyPalette 写入元素本身（StaticResource 只解析一次）。 -->
+        <SolidColorBrush x:Key="FpSurfaceBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="FpLineBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="FpTitleBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="FpTextBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="FpMutedBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="FpAccentBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="FpAccentSoftBrush" Color="Transparent" />
+        <Style x:Key="FpLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{StaticResource FpTextBrush}" />
+        </Style>
+        <Style x:Key="FpHintStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{StaticResource FpMutedBrush}" />
+        </Style>
+        <Style x:Key="FpComboStyle" TargetType="ComboBox">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource FpAccentBrush}" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="{StaticResource FpAccentSoftBrush}" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="OverlayRoot" Background="Transparent" Opacity="0">
+        <!-- 点空白处关闭：这是一个随手可调的浮层，不该要求用户先找关闭按钮。 -->
+        <Grid x:Name="Backdrop" Tapped="Backdrop_Tapped" AutomationProperties.AutomationId="ParamsBackdrop" />
+
+        <Border x:Name="PaneSurface" Width="360" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                BorderThickness="1,0,0,0" BorderBrush="{StaticResource FpLineBrush}"
+                Background="{StaticResource FpSurfaceBrush}"
+                RenderTransformOrigin="1,0.5">
+            <Border.RenderTransform><TranslateTransform x:Name="PaneTranslation" X="360" /></Border.RenderTransform>
+
+            <Grid RowSpacing="12" Padding="20,16,20,18">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- 标题行 -->
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="3" VerticalAlignment="Center">
+                        <TextBlock x:Name="PaneHeading" Text="画面参数" FontSize="18" FontWeight="SemiBold"
+                                   Foreground="{StaticResource FpTitleBrush}" />
+                        <Border Height="3" Width="26" HorizontalAlignment="Left" CornerRadius="2"
+                                Background="{StaticResource FpAccentBrush}" />
+                    </StackPanel>
+                    <Button x:Name="CloseButton" Grid.Column="1" Width="32" Height="32" Padding="0"
+                            Background="Transparent" BorderThickness="0" Foreground="{StaticResource FpMutedBrush}"
+                            FocusVisualPrimaryBrush="{StaticResource FpAccentBrush}"
+                            FocusVisualSecondaryBrush="{StaticResource FpAccentSoftBrush}"
+                            AutomationProperties.AutomationId="ParamsCloseButton" Click="CloseButton_Click">
+                        <FontIcon Glyph="&#xE8BB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" />
+                    </Button>
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollMode="Auto" IsTabStop="False">
+                    <StackPanel Spacing="14" Padding="0,0,4,4">
+
+                        <!-- 分辨率 -->
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="ResLabel" Style="{StaticResource FpLabelStyle}" />
+                            <ComboBox x:Name="ResSelector" Style="{StaticResource FpComboStyle}"
+                                      SelectionChanged="Res_Changed"
+                                      AutomationProperties.AutomationId="ParamsResolution" />
+                        </StackPanel>
+
+                        <!-- DLSS / 超分辨率模式 -->
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="DlssLabel" Style="{StaticResource FpLabelStyle}" />
+                            <ComboBox x:Name="DlssSelector" Style="{StaticResource FpComboStyle}"
+                                      SelectionChanged="Dlss_Changed"
+                                      AutomationProperties.AutomationId="ParamsDlss" />
+                        </StackPanel>
+
+                        <!-- 光线追踪 -->
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="RayTracingLabel" Style="{StaticResource FpLabelStyle}" />
+                            <ComboBox x:Name="RayTracingSelector" Style="{StaticResource FpComboStyle}"
+                                      SelectionChanged="RayTracing_Changed"
+                                      AutomationProperties.AutomationId="ParamsRayTracing" />
+                        </StackPanel>
+
+                        <!-- 纹理质量 -->
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="TextureQualityLabel" Style="{StaticResource FpLabelStyle}" />
+                            <ComboBox x:Name="TextureQualitySelector" Style="{StaticResource FpComboStyle}"
+                                      SelectionChanged="TextureQuality_Changed"
+                                      AutomationProperties.AutomationId="ParamsTextureQuality" />
+                        </StackPanel>
+
+                        <!-- 垂直同步 -->
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="VSyncLabel" Style="{StaticResource FpLabelStyle}" />
+                            <ComboBox x:Name="VSyncSelector" Style="{StaticResource FpComboStyle}"
+                                      SelectionChanged="VSync_Changed"
+                                      AutomationProperties.AutomationId="ParamsVSync" />
+                        </StackPanel>
+
+                        <!-- 帧生成技术 -->
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="FgTypeLabel" Style="{StaticResource FpLabelStyle}" />
+                            <ComboBox x:Name="FgTypeSelector" Style="{StaticResource FpComboStyle}"
+                                      SelectionChanged="FgType_Changed"
+                                      AutomationProperties.AutomationId="ParamsFgType" />
+                        </StackPanel>
+
+                        <!-- 帧生成倍率：0/2x/3x/4x。50 系（Blackwell）支持 2 倍以上多帧生成，
+                             其它卡仍可调，但会显示兼容性提示。 -->
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="FramegenLabel" Style="{StaticResource FpLabelStyle}" />
+                            <ComboBox x:Name="FramegenSelector" Style="{StaticResource FpComboStyle}"
+                                      SelectionChanged="Framegen_Changed"
+                                      AutomationProperties.AutomationId="ParamsFramegen" />
+                            <TextBlock x:Name="FramegenHint" Style="{StaticResource FpHintStyle}" />
+                        </StackPanel>
+
+                        <!-- FPS 上限 -->
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="FpsLabel" Style="{StaticResource FpLabelStyle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Slider x:Name="FpsSlider" Minimum="30" Maximum="1000" StepFrequency="10"
+                                        SmallChange="10" LargeChange="100" Value="1000"
+                                        ValueChanged="Fps_ValueChanged"
+                                        AutomationProperties.AutomationId="ParamsFpsSlider" />
+                                <TextBlock x:Name="FpsValue" Grid.Column="1" MinWidth="52" FontSize="12"
+                                           VerticalAlignment="Center" TextAlignment="Right"
+                                           Foreground="{StaticResource FpTextBrush}" />
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- Xbox Series S 兼容模式 -->
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3">
+                                <TextBlock x:Name="SeriesSLabel" Style="{StaticResource FpLabelStyle}" />
+                                <TextBlock x:Name="SeriesSHint" Style="{StaticResource FpHintStyle}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="SeriesSToggle" Grid.Column="1" MinWidth="0"
+                                          VerticalAlignment="Center"
+                                          Toggled="SeriesS_Toggled"
+                                          AutomationProperties.AutomationId="ParamsSeriesS" />
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 底部：立即应用 + 说明 -->
+                <StackPanel Grid.Row="2" Spacing="8">
+                    <TextBlock x:Name="ApplyHint" Style="{StaticResource FpHintStyle}" />
+                    <Button x:Name="ApplyButton" MinHeight="38" HorizontalAlignment="Stretch"
+                            CornerRadius="6" BorderThickness="0" FontSize="13"
+                            Background="{StaticResource FpAccentSoftBrush}"
+                            Foreground="{StaticResource FpTitleBrush}"
+                            FocusVisualPrimaryBrush="{StaticResource FpAccentBrush}"
+                            FocusVisualSecondaryBrush="{StaticResource FpAccentSoftBrush}"
+                            AutomationProperties.AutomationId="ParamsApplyButton" Click="ApplyButton_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

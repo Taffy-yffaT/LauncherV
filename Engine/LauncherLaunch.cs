@@ -187,6 +187,11 @@ internal static class LauncherLaunch
             ["fgType"] = fgType,
             ["fps"] = fps.ToString(CultureInfo.InvariantCulture),
             ["fpsIntervalUs"] = fps > 0 ? ((int)Math.Round(1_000_000.0 / fps)).ToString(CultureInfo.InvariantCulture) : "0",
+            ["raytracing"] = parameters.RayTracing,
+            ["raytracingOn"] = parameters.RayTracing == "off" ? "0" : "1",
+            ["textureQuality"] = parameters.TextureQuality,
+            ["vsync"] = parameters.VSync,
+            ["vsyncOn"] = parameters.VSync == "off" ? "0" : "1",
             ["seriesS"] = parameters.SeriesS ? "1" : "0",
             ["jobs"] = precompile.Jobs.ToString(CultureInfo.InvariantCulture),
             ["mode"] = precompile.Mode,
@@ -254,6 +259,9 @@ internal static class LauncherLaunch
         "fgType" => p.FgType,
         "framegen" => p.Framegen.ToString(CultureInfo.InvariantCulture),
         "fps" => p.Fps.ToString(CultureInfo.InvariantCulture),
+        "raytracing" => p.RayTracing,
+        "textureQuality" => p.TextureQuality,
+        "vsync" => p.VSync,
         "seriesS" => p.SeriesS ? "true" : "false",
         _ => string.Empty,
     };
@@ -271,6 +279,9 @@ internal static class LauncherLaunch
             case "fps":
                 if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int fps)) return false;
                 p.Fps = fps; return true;
+            case "raytracing": p.RayTracing = value; return true;
+            case "textureQuality": p.TextureQuality = value; return true;
+            case "vsync": p.VSync = value; return true;
             case "seriesS":
                 p.SeriesS = value == "true"; return true;
             default:
