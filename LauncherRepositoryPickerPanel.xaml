@@ -15,16 +15,24 @@
     </UserControl.Resources>
 
     <Grid>
-        <!-- Light dismiss: any click outside the sheet closes it, like a native popup.
-             遮罩是刻意的中性半透明黑，不随主题走。 -->
-        <Rectangle x:Name="Scrim" Fill="Black" Opacity="0.1" Tapped="Scrim_Tapped" />
+        <!-- 遮罩是刻意的中性半透明黑，不随主题走。
+             Opacity 初始为 0：打开时由 Storyboard 淡入到 TargetScrimOpacity，
+             关闭时淡出，避免面板出现/消失时背景“啪”一下变暗。 -->
+        <Rectangle x:Name="Scrim" Fill="Black" Opacity="0" Tapped="Scrim_Tapped" />
 
         <Border x:Name="Sheet" Width="420" MaxHeight="468"
                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,22,88"
                 Background="{StaticResource PanelSurfaceBrush}"
                 BorderBrush="{StaticResource PanelLineBrush}" BorderThickness="1" CornerRadius="10"
                 RenderTransformOrigin="0.5,1">
-            <Border.RenderTransform><TranslateTransform x:Name="SheetMotion" Y="12" /></Border.RenderTransform>
+            <!-- 缩放锚在底部中点：打开时从略小放大，视觉上是“从按钮处展开”；
+                 平移紧随其后，两者同属一个 TransformGroup 才能同时动画。 -->
+            <Border.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="SheetScale" ScaleX="1" ScaleY="1" />
+                    <TranslateTransform x:Name="SheetMotion" Y="12" />
+                </TransformGroup>
+            </Border.RenderTransform>
             <Grid RowSpacing="9" Padding="12,11,12,10">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -33,9 +41,15 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <TextBox x:Name="SearchBox" FontSize="12" Height="34" Padding="9,0"
+                <!-- 占位符（PlaceholderTextContentPresenter）与输入文字（ContentElement）在模板里
+                     共用 Padding，但占位符那层是 ContentControl，会再叠加一次 ContentAlignment，
+                     所以只设 ContentAlignment 会让两者左右错开。用 MinHeight + 对称 Padding，
+                     并把水平对齐交给 Padding 统一控制，两者才会落在同一基线、同一左边界。 -->
+                <TextBox x:Name="SearchBox" FontSize="12" MinHeight="34" Padding="10,7,10,7"
                          BorderBrush="{StaticResource PanelLineBrush}" BorderThickness="1"
                          CornerRadius="7" Background="{StaticResource PanelSurfaceBrush}"
+                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                         TextAlignment="Left" VerticalAlignment="Center"
                          TextChanged="SearchBox_TextChanged"
                          AutomationProperties.AutomationId="RepositorySearchBox" />
 

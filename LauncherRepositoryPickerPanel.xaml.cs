@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace LauncherVI;
@@ -38,6 +39,13 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
     private readonly HashSet<string> _brands = new(StringComparer.OrdinalIgnoreCase);
     private LauncherText _text = null!;
     private bool _rebuilding;
+    private Storyboard? _sheetStoryboard;
+    private bool _closing;
+    private int _animationGeneration;
+    /// <summary>遮罩最终不透明度：够暗能压住背景，又不至于让面板像模态对话框。</summary>
+    private const double ScrimTargetOpacity = 0.10;
+    /// <summary>面板收起时下滑的距离，与 XAML 里的初始 Y 保持一致。</summary>
+    private const double SheetClosedOffset = 12;
     private Brush _surfaceBrush = null!;
     private Brush _lineBrush = null!;
     private Brush _textBrush = null!;
@@ -47,6 +55,12 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
 
     internal event EventHandler<string>? RepositoryChosen;
     internal event EventHandler? Dismissed;
+
+    /// <summary>
+    /// 由外壳写入的系统“减少动画”设置。为 true 时所有过渡直接落到终态，
+    /// 既不播放 Storyboard 也不做行错峰入场。
+    /// </summary>
+    internal bool ReduceMotion { get; set; }
 
     public LauncherRepositoryPickerPanel()
     {
@@ -134,23 +148,140 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
         SummaryText.Text = string.Format(CultureInfo.CurrentCulture,
             _text.Get("repositoryPickerSummary"), summary.Total, summary.Deployable, summary.Installed);
         UpdatedText.Text = DescribeUpdatedAt(catalog);
-        RebuildRows();
+        // 由调用方决定这次重建要不要做入场动画：Show 走错峰入场，其它场景直接静态重建。
+        RebuildRows(animate: _animateNextBuild);
+        _animateNextBuild = false;
     }
+
+    /// <summary>由 <see cref="Show"/> 置位，让紧跟其后的 <see cref="Load"/> 重建行时带入場动画。</summary>
+    private bool _animateNextBuild;
 
     internal void Show(string? preferredRepo)
     {
+        // 已经打开时只重载数据，不重放整套打开动画，否则连点按钮会闪。
+        bool alreadyOpen = Visibility == Visibility.Visible && !_closing;
+        _closing = false;
+        _animationGeneration++;
+        _animateNextBuild = !alreadyOpen;
         Load(preferredRepo);
-        Visibility = Visibility.Visible;
         SearchBox.Text = string.Empty;
-        RebuildRows();
+        Visibility = Visibility.Visible;
+        if (alreadyOpen)
+        {
+            Scrim.Opacity = ScrimTargetOpacity;
+            SheetScale.ScaleX = SheetScale.ScaleY = 1;
+            SheetMotion.Y = 0;
+        }
+        else
+        {
+            AnimateSheet(opening: true, _animationGeneration);
+        }
         SearchBox.Focus(FocusState.Programmatic);
     }
 
     internal void Dismiss()
     {
-        if (Visibility != Visibility.Visible)
+        if (Visibility != Visibility.Visible || _closing)
             return;
+        _closing = true;
+        AnimateSheet(opening: false, ++_animationGeneration);
+    }
+
+    /// <summary>
+    /// 打开/关闭过渡：遮罩淡入淡出 + 面板下滑上滑 + 轻微缩放。
+    /// 关闭时先跑动画再 Collapsed，并且只触发一次 Dismissed。
+    /// </summary>
+    private void AnimateSheet(bool opening, int generation)
+    {
+        _sheetStoryboard?.Stop();
+        _sheetStoryboard = null;
+
+        if (ReduceMotion)
+        {
+            ApplySheetState(opening);
+            CompleteSheetAnimation(opening, generation);
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(opening ? 220 : 170);
+        var easing = new CubicEase { EasingMode = opening ? EasingMode.EaseOut : EasingMode.EaseIn };
+        var storyboard = new Storyboard();
+
+        var scrimFade = new DoubleAnimation
+        {
+            From = Scrim.Opacity,
+            To = opening ? ScrimTargetOpacity : 0,
+            Duration = duration,
+            EasingFunction = easing,
+            EnableDependentAnimation = true,
+        };
+        Storyboard.SetTarget(scrimFade, Scrim);
+        Storyboard.SetTargetProperty(scrimFade, "Opacity");
+        storyboard.Children.Add(scrimFade);
+
+        var slide = new DoubleAnimation
+        {
+            From = SheetMotion.Y,
+            To = opening ? 0 : SheetClosedOffset,
+            Duration = duration,
+            EasingFunction = easing,
+            EnableDependentAnimation = true,
+        };
+        Storyboard.SetTarget(slide, SheetMotion);
+        Storyboard.SetTargetProperty(slide, "Y");
+        storyboard.Children.Add(slide);
+
+        var scale = new DoubleAnimation
+        {
+            From = opening ? 0.97 : 1,
+            To = opening ? 1 : 0.97,
+            Duration = duration,
+            EasingFunction = easing,
+            EnableDependentAnimation = true,
+        };
+        Storyboard.SetTarget(scale, SheetScale);
+        Storyboard.SetTargetProperty(scale, "ScaleY");
+        storyboard.Children.Add(scale);
+
+        var scaleX = new DoubleAnimation
+        {
+            From = opening ? 0.97 : 1,
+            To = opening ? 1 : 0.97,
+            Duration = duration,
+            EasingFunction = easing,
+            EnableDependentAnimation = true,
+        };
+        Storyboard.SetTarget(scaleX, SheetScale);
+        Storyboard.SetTargetProperty(scaleX, "ScaleX");
+        storyboard.Children.Add(scaleX);
+
+        storyboard.Completed += (_, _) => CompleteSheetAnimation(opening, generation);
+        _sheetStoryboard = storyboard;
+        storyboard.Begin();
+    }
+
+    private void ApplySheetState(bool open)
+    {
+        Scrim.Opacity = open ? ScrimTargetOpacity : 0;
+        SheetMotion.Y = open ? 0 : SheetClosedOffset;
+        SheetScale.ScaleX = SheetScale.ScaleY = open ? 1 : 0.97;
+    }
+
+    private void CompleteSheetAnimation(bool opening, int generation)
+    {
+        if (generation != _animationGeneration)
+            return;
+
+        if (opening)
+        {
+            ApplySheetState(open: true);
+            return;
+        }
+
+        ApplySheetState(open: false);
+        _sheetStoryboard = null;
         Visibility = Visibility.Collapsed;
+        _closing = false;
         Dismissed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -182,7 +313,7 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
         item.Repo.Contains(query, StringComparison.OrdinalIgnoreCase) ||
         item.Summary.Contains(query, StringComparison.OrdinalIgnoreCase);
 
-    private void RebuildRows()
+    private void RebuildRows(bool animate = false)
     {
         if (_text is null)
             return;
@@ -212,6 +343,7 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
         }
         else
         {
+            int index = 0;
             foreach (var item in visible)
             {
                 var row = new LauncherRepositoryPickerRow(item.Repo, item.Title, item.Summary, item.Installed,
@@ -224,10 +356,57 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
                 row.SetIcon(item.IconPath);
                 row.Selected += RepositoryRow_Selected;
                 RowsPanel.Children.Add(row);
+                // 只在面板刚打开时做错峰入场；搜索框每次按键都会重建行，打字时不该有动画。
+                if (animate)
+                    AnimateRowEntrance(row, index);
+                index++;
             }
         }
 
         _rebuilding = false;
+    }
+
+    /// <summary>
+    /// 行错峰入场：透明度 0→1、Y 6→0，每行 18ms，延迟封顶 120ms。
+    /// 封顶是为了长列表不会出现“最后一行等半秒才出现”的拖沓感。
+    /// </summary>
+    private void AnimateRowEntrance(UIElement row, int index)
+    {
+        if (ReduceMotion)
+            return;
+
+        var translation = new TranslateTransform { Y = 6 };
+        row.RenderTransform = translation;
+        row.Opacity = 0;
+        var delay = TimeSpan.FromMilliseconds(Math.Min(index * 18, 120));
+        var storyboard = new Storyboard();
+
+        var fade = new DoubleAnimation
+        {
+            From = 0,
+            To = 1,
+            BeginTime = delay,
+            Duration = TimeSpan.FromMilliseconds(180),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        Storyboard.SetTarget(fade, row);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        storyboard.Children.Add(fade);
+
+        var move = new DoubleAnimation
+        {
+            From = 6,
+            To = 0,
+            BeginTime = delay,
+            Duration = TimeSpan.FromMilliseconds(220),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            EnableDependentAnimation = true,
+        };
+        Storyboard.SetTarget(move, translation);
+        Storyboard.SetTargetProperty(move, "Y");
+        storyboard.Children.Add(move);
+
+        storyboard.Begin();
     }
 
     private string DescribeStatus(PickerItem item)

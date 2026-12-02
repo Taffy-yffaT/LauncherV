@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 
 namespace LauncherVI;
 
@@ -24,6 +26,9 @@ public sealed partial class LauncherRepositoryPicker : UserControl
     internal string? SelectedRepository { get; private set; }
 
     internal bool IsOpen => _panel is { Visibility: Visibility.Visible };
+
+    /// <summary>外壳写入的系统“减少动画”设置，按钮按压反馈据此关闭。</summary>
+    internal bool ReduceMotion { get; set; }
 
     /// <summary>Raised when the panel closes after the user picked a different project.</summary>
     internal event EventHandler? SelectionChanged;
@@ -98,12 +103,64 @@ public sealed partial class LauncherRepositoryPicker : UserControl
 
     private void PickerButton_Click(object sender, RoutedEventArgs args)
     {
+        AnimatePress();
         if (_panel is { Visibility: Visibility.Visible })
         {
             _panel.Dismiss();
             return;
         }
         OpenRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// 打开/关闭面板时给按钮一个很轻的缩放回弹（1.0 → 0.97 → 1.0）。
+    /// 面板本身有 220ms 的滑入动画，按钮这点反馈让点击“有回应”，又不会抢戏。
+    /// </summary>
+    private void AnimatePress()
+    {
+        if (ReduceMotion || PickerButton.RenderTransform is not ScaleTransform scale)
+            return;
+
+        var storyboard = new Storyboard();
+        var down = new DoubleAnimationUsingKeyFrames { EnableDependentAnimation = true };
+        down.KeyFrames.Add(new EasingDoubleKeyFrame
+        {
+            KeyTime = KeyTime.FromTimeSpan(TimeSpan.Zero), Value = 1,
+        });
+        down.KeyFrames.Add(new EasingDoubleKeyFrame
+        {
+            KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(60)), Value = 0.97,
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        });
+        down.KeyFrames.Add(new EasingDoubleKeyFrame
+        {
+            KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(150)), Value = 1,
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        });
+        Storyboard.SetTarget(down, scale);
+        Storyboard.SetTargetProperty(down, "ScaleX");
+        storyboard.Children.Add(down);
+
+        var downY = new DoubleAnimationUsingKeyFrames { EnableDependentAnimation = true };
+        downY.KeyFrames.Add(new EasingDoubleKeyFrame
+        {
+            KeyTime = KeyTime.FromTimeSpan(TimeSpan.Zero), Value = 1,
+        });
+        downY.KeyFrames.Add(new EasingDoubleKeyFrame
+        {
+            KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(60)), Value = 0.97,
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        });
+        downY.KeyFrames.Add(new EasingDoubleKeyFrame
+        {
+            KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(150)), Value = 1,
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        });
+        Storyboard.SetTarget(downY, scale);
+        Storyboard.SetTargetProperty(downY, "ScaleY");
+        storyboard.Children.Add(downY);
+
+        storyboard.Begin();
     }
 
     /// <summary>Called after the panel commits a new project so the shell can react.</summary>
