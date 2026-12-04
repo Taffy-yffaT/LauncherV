@@ -241,3 +241,99 @@ GitHub / gtahub 的 release 标签用**发布标签**：`v0.2.0-alpha.1`。
 
 同理，`bootstrap/Prereq` 里的运行时下载地址也别随便换：优先直链，
 `aka.ms/.../latest` 只作兜底（它曾经长期指向旧包，装出来的 DDLM 版本不够）。
+---
+
+## 10. 发版流程（推包）
+
+三个地方要同时更新：**R2（更新源）、GitHub、gtahub**。少一处就会出现“有的用户收得到更新、有的收不到”。
+
+### 10.1 改版本号
+
+按第 8 节：标签 `0.2.0-alpha.2` ⇔ 四段 `0.2.0.2`。三个文件一起改：
+
+```
+LauncherVI.csproj                      Version / AssemblyVersion / FileVersion / InformationalVersion
+bootstrap/Prereq/LauncherVI.Prereq.csproj   Version
+```
+
+### 10.2 出包
+
+```powershell
+# 必须先杀进程，否则 bin 被锁（MSB3027）
+Get-Process LauncherVI -ErrorAction SilentlyContinue | Stop-Process -Force
+
+# build-installer 里调用的是 `dotnet`，不设 DOTNET_ROOT/PATH 会找不到 SDK
+$env:DOTNET_ROOT="G:\DeepSeek DSH\.tools\dotnet"
+$env:NUGET_PACKAGES="G:\DeepSeek DSH\.nuget-packages"
+$env:PATH="$env:DOTNET_ROOT;$env:PATH"
+
+pwsh -File tools\build-installer.ps1 -Version 0.2.0.2
+```
+
+产物（`.preview\publish\` 下）：
+
+```
+setup\LauncherVI-Setup-0.2.0.2.exe
+feed\LauncherVI-0.2.0.2.zip          更新包，根目录必须是 LauncherVI.exe
+feed\manifest.json                   已签名清单
+```
+
+### 10.3 发到 R2（更新源）
+
+```powershell
+pwsh -File tools\publish-update.ps1 -Version 0.2.0.2 -Channel alpha -Proxy http://127.0.0.1:7890
+```
+
+它会：
+
+1. 传 `launcher/packages/LauncherVI-0.2.0.2.zip` + 两个清单
+2. 传 `launcher/setup/LauncherVI-Setup-0.2.0.2.exe`，**并且**写一份固定链接 `LauncherVI-Setup-latest.exe`
+3. **清掉旧版本**：`packages/` 只留当前 zip，`setup/` 只留当前 exe 与 latest
+4. 校验公网可读 + 包长度
+
+发完确认 `manifest.json` 里的 `sha256` 与本地 zip 一致（脚本会打印，别跳过）。
+
+### 10.4 GitHub release
+
+**标签用发布标签，附件名用四段版本** —— 更新助手的包名正则是四段，附件名不能带 `-alpha`：
+
+```powershell
+gh release create "v0.2.0-alpha.2" `
+  --title "Launcher VI 0.2.0-alpha.2" `
+  --notes-file .preview\release-notes-0.2.0.2.md `
+  --prerelease --target main `
+  .preview\publish\setup\LauncherVI-Setup-0.2.0.2.exe `
+  .preview\publish\feed\LauncherVI-0.2.0.2.zip `
+  .preview\publish\feed\manifest.json
+```
+
+### 10.5 gtahub
+
+先 mirror（把 main 与 tag 推过去），再建 release：
+
+```powershell
+pwsh -File tools\sync-gtahub.ps1 -Action mirror -Proxy http://127.0.0.1:7890
+pwsh -File tools\sync-gtahub.ps1 -Action release -Version 0.2.0.2 -Label 0.2.0-alpha.2 `
+     -Prerelease -ChangelogFile .preview\release-notes-0.2.0.2.md -Proxy http://127.0.0.1:7890
+```
+
+`-Version` 管包名，`-Label` 管 tag 与标题。**tag 是 gh 那边创建的，本地没有** —— mirror 前先 `git fetch --tags`，否则推不过去。
+
+### 10.6 踩过的坑
+
+| 现象 | 原因 / 处理 |
+|---|---|
+| `MSB3027 文件被 LauncherVI(N) 锁定` | 启动器还开着，先杀进程再构建 |
+| `sdk-not-found` / `NETSDK1045` | 没设 `DOTNET_ROOT` 与 `PATH`，脚本里调的是裸 `dotnet` |
+| gtahub 返回 **HTTP 503 Maintenance** | 站点维护，不是我们的问题；过一会儿重试，GitHub 那边不受影响 |
+| drift：R2 与 GitHub 附件字节不同 | 重新 build 会让 zip 字节变化。**以 R2 为准**（更新走 R2），GitHub/gtahub 附件需要重新上传（`gh release delete-asset` 后 `--clobber`） |
+| `launcher-strings.json.gz` 冲突 | 二进制资源不手工合并，跑 `tools\Compress-Resources.ps1 -Root "."` 重新生成 |
+| `.preview\publish\setup` 里的安装包忽然没了 | 有脚本/清理把它当临时文件删了。出包后立刻发版，别隔太久 |
+
+### 10.7 发版后自检
+
+1. R2：`manifest.json` 的 `version` / `sha256` 与本地一致；`packages/` 与 `setup/` 只剩当前版本
+2. 老版本启动器点「检查更新」能收到（清单版本大于本机 `FileVersion`）
+3. 装完版本角标显示发布标签（`0.2.0-alpha.2`），不是四段
+4. GitHub 与 gtahub 的 release 附件齐全（exe / zip / manifest）
+5. 群里公告的下载链接用 `LauncherVI-Setup-latest.exe`，不要贴带版本号的那条
