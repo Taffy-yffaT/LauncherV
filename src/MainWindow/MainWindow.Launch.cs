@@ -217,7 +217,9 @@ public sealed partial class MainWindow
         else
         {
             var project = LauncherRuntime.Catalog.Find(repo);
-            RepositoryPicker.ShowSelection(repo, project?.Title ?? repo,
+            // 折叠状态下只显示 作者/repo：中文标题太长，主界面这一格放不下；
+            // 中文标题仍然留在下面那行说明里。
+            RepositoryPicker.ShowSelection(repo, repo,
                 DescribeRepositoryDetail(repo), project?.IconPath ?? string.Empty, placeholder);
         }
 

@@ -14,7 +14,8 @@
         <SolidColorBrush x:Key="PickerLineBrush" Color="Transparent" />
         <SolidColorBrush x:Key="PickerTextBrush" Color="Transparent" />
         <SolidColorBrush x:Key="PickerMutedBrush" Color="Transparent" />
-    <SolidColorBrush x:Key="PickerUpdateBrush" Color="#FF3FBF6F" />
+    <!-- 有更新用黄色：绿色容易被当成"正常/已就绪"，黄色才是"要注意"。 -->
+    <SolidColorBrush x:Key="PickerUpdateBrush" Color="#FFE0A32E" />
         <SolidColorBrush x:Key="PickerAccentBrush" Color="Transparent" />
         <SolidColorBrush x:Key="PickerAccentSoftBrush" Color="Transparent" />
         <SolidColorBrush x:Key="PickerFocusBrush" Color="Transparent" />
