@@ -565,7 +565,12 @@ public sealed partial class MainWindow
         return warnings.Count > 0 ? string.Join("\n", warnings) + "\n" + body : body;
     }
 
-    /// <summary>选中仓库的三段状态：构建版本 · 游戏路径 · 预热状态。</summary>
+    /// <summary>
+    /// 启动按钮的副标题。**只放一行、只说必要信息**：
+    /// 构建版本是常态（用来看当前装的是哪一版），其余两段只在出问题时才追加。
+    /// 以前是三段全拼（构建 · 游戏目录 · 预热），路径一长就把按钮下面顶成两行，
+    /// 而绝大多数时候那两段都是"正常"，纯占地方。
+    /// </summary>
     private string ComposeRepositoryStatus(string repo)
     {
         var settings = LauncherRuntime.Settings;
@@ -575,16 +580,24 @@ public sealed partial class MainWindow
             ? _text.Get("launchStatusBuildMissing")
             : string.Format(CultureInfo.CurrentCulture, _text.Get("launchStatusBuildFormat"), installed.Version);
 
-        string game = string.IsNullOrWhiteSpace(settings.GameDir)
-            ? _text.Get("launchStatusGameDirMissing")
-            : string.Format(CultureInfo.CurrentCulture, _text.Get("launchStatusGameDirFormat"), settings.GameDir);
+        if (installed is null)
+            return string.Join(" · ", build, _text.Get("launchStatusWarmNotDeployed"));
 
-        return string.Join(" · ", build, game, DescribeShaderStatus(repo, installed));
+        // 只有"拦得住启动"的问题才占这行位置：
+        // 缺游戏目录、安装位置受限（日志/缓存写不进去）——正常状态一个字都不加。
+        var notes = new List<string>();
+        if (string.IsNullOrWhiteSpace(settings.GameDir))
+            notes.Add(_text.Get("launchStatusGameDirMissing"));
+        else if (installed is not null && !ShadersReady(repo, installed.Version) &&
+                 !settings.Precompile.OnLaunch)
+            notes.Add(_text.Get("launchStatusWarmDisabled"));
+
+        return notes.Count == 0 ? build : string.Join(" · ", build, string.Join(" · ", notes));
     }
 
     /// <summary>
-    /// 预热状态。判定顺序：没部署 → 已就绪 → 启动预热已关 → 缺游戏目录被跳过 → 还没预热。
-    /// 「已就绪」只在 <see cref="ShadersReady"/> 为真时出现：预热被跳过时它不会成立。
+    /// 预热状态。原先拼在三段状态里，现在只在「启动预热被关掉」时用得上。
+    /// 判定顺序：没部署 → 已就绪 → 启动预热已关 → 缺游戏目录被跳过 → 还没预热。
     /// </summary>
     private string DescribeShaderStatus(string repo, InstalledPort? installed)
     {
