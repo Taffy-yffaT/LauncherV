@@ -361,12 +361,12 @@ internal static class Program
         Check("com.launcher.danmaku 可加载", manifest.IsLoadable(out string reason), reason);
         Check("com.launcher.danmaku 声明了 settings", manifest.Settings is not null);
         var fields = manifest.Settings?.UsableFields() ?? [];
-        Check("弹幕插件的 7 个配置项全部可渲染", fields.Count == 7, fields.Count.ToString());
+        Check("弹幕插件的 10 个配置项全部可渲染", fields.Count == 10, fields.Count.ToString());
         Check("每个配置项都有四语言标签",
             fields.All(field => (field.Labels?.Count ?? 0) >= 4),
             string.Join(',', fields.Where(field => (field.Labels?.Count ?? 0) < 4).Select(field => field.Key)));
         Check("每个配置项的 key 与插件读的键对得上", fields.All(field =>
-            field.Key is "fontScale" or "opacity" or "lanes" or "speed" or "showGuests" or "blockedWords" or "streamUrl"));
+            field.Key is "fontScale" or "opacity" or "lanes" or "speed" or "showGuests" or "blockedWords" or "streamUrl" or "overlayX" or "overlayY" or "allowSend"));
         Check("数值项都写了上下限", fields.Where(field => field.NormalizedType == PluginSettingTypes.Number)
             .All(field => field.Min is not null && field.Max is not null));
     }

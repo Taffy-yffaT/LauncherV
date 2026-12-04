@@ -3,7 +3,7 @@
   "name": "原生弹幕",
   "version": "1.0.0",
   "author": "LauncherV",
-  "description": "把站点的实时弹幕画成盖在启动器上的一层浮层：原生 Canvas + Composition 动画，不加载网页、不占主页舞台，可和画布插件同时开启。默认关闭，开启后才联网。",
+  "description": "把站点的实时弹幕画成盖在启动器上的一层浮层：默认收起，只在窗口一角留一个「弹」按钮，点按展开、长按拖动（按钮就是出弹锚点）；原生 Canvas + Composition 动画，不加载网页、不占主页舞台，可和画布插件同时开启。默认关闭，开启后才联网。",
   "contractVersion": 2,
   "defaultEnabled": false,
   "overlay": true,
@@ -117,6 +117,51 @@
           "en": "Defaults to the official site. Change it only for a mirror or a local test server.",
           "ja": "既定は公式サイト。ミラーやローカル検証サーバーを使うときだけ変更します。",
           "zh-Hant": "預設官方站點；改成鏡像或本機除錯服務才需要動這裡。"
+        }
+      },
+      {
+        "key": "overlayX",
+        "type": "number",
+        "default": 1,
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "label": "按钮横向位置",
+        "labels": { "zh-CN": "按钮横向位置", "en": "Button position X", "ja": "ボタン横位置", "zh-Hant": "按鈕橫向位置" },
+        "hints": {
+          "zh-CN": "0 = 最左，1 = 最右。拖动「弹」按钮会自动写这里；想复位就改回 1。",
+          "en": "0 = far left, 1 = far right. Dragging the 弹 button writes this; set it back to 1 to reset.",
+          "ja": "0 = 左端、1 = 右端。ボタンをドラッグすると自動で更新されます。1 に戻すと初期位置です。",
+          "zh-Hant": "0 = 最左，1 = 最右。拖動「彈」按鈕會自動寫這裡；想復位就改回 1。"
+        }
+      },
+      {
+        "key": "overlayY",
+        "type": "number",
+        "default": 1,
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "label": "按钮纵向位置",
+        "labels": { "zh-CN": "按钮纵向位置", "en": "Button position Y", "ja": "ボタン縦位置", "zh-Hant": "按鈕縱向位置" },
+        "hints": {
+          "zh-CN": "0 = 最上，1 = 最下。窗口尺寸变了会按比例落回去，不会跑到窗口外面。",
+          "en": "0 = top, 1 = bottom. Kept proportional, so resizing the window cannot push it out of view.",
+          "ja": "0 = 上端、1 = 下端。ウィンドウを縮めても画面外に出ないよう比例で保持します。",
+          "zh-Hant": "0 = 最上，1 = 最下。視窗尺寸變了會按比例落回去，不會跑到視窗外。"
+        }
+      },
+      {
+        "key": "allowSend",
+        "type": "bool",
+        "default": false,
+        "label": "允许发送弹幕",
+        "labels": { "zh-CN": "允许发送弹幕", "en": "Allow sending", "ja": "弾幕の送信を許可", "zh-Hant": "允許發送彈幕" },
+        "hints": {
+          "zh-CN": "默认关闭。打开后「发送」入口才可用：以本机网络身份、游客名义在公开站点发言（站点限 2 条/分钟），不登录也能发，@哦鲸鲸 游客每天 1 次。",
+          "en": "Off by default. When on, the Send entry becomes usable: you post to the public site as a guest using this machine's network identity (the site allows 2 per minute). No sign-in needed; @哦鲸鲸 is once a day for guests.",
+          "ja": "既定はオフ。オンにすると「送信」が使えます：この端末のネットワーク身元でゲストとして公開サイトに投稿します（サイト側は毎分 2 件まで）。ログイン不要、@哦鲸鲸 はゲストで 1 日 1 回。",
+          "zh-Hant": "預設關閉。開啟後「傳送」入口才可用：以本機網路身分、訪客名義在公開站點發言（站點限 2 條/分鐘），不登入也能發，@哦鲸鲸 訪客每天 1 次。"
         }
       }
     ]

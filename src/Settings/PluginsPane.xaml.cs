@@ -463,6 +463,9 @@ public sealed partial class PluginsPane : UserControl
     {
         string automationId = $"PluginSetting_{plugin.Manifest.Id}_{field.Key}";
         bool usable = !_busy;
+        // NumberBox 的 ValueChanged 会为同一个值连发两次（输入一次、提交一次），
+        // 不去重的话日志里就是两条一模一样的「已应用新设置」。所有控件统一过这一层。
+        var push = Dedup(current, value => WriteSetting(plugin, field, value, status));
 
         switch (field.NormalizedType)
         {
@@ -477,8 +480,7 @@ public sealed partial class PluginsPane : UserControl
                     IsEnabled = usable,
                 };
                 AutomationProperties.SetAutomationId(toggle, automationId);
-                toggle.Toggled += (_, _) =>
-                    WriteSetting(plugin, field, toggle.IsOn ? "true" : "false", status);
+                toggle.Toggled += (_, _) => push(toggle.IsOn ? "true" : "false");
                 return toggle;
             }
 
@@ -504,7 +506,7 @@ public sealed partial class PluginsPane : UserControl
                 {
                     if (double.IsNaN(args.NewValue))
                         return;
-                    WriteSetting(plugin, field, args.NewValue.ToString("0.###", CultureInfo.InvariantCulture), status);
+                    push(args.NewValue.ToString("0.###", CultureInfo.InvariantCulture));
                 };
                 return box;
             }
@@ -534,7 +536,7 @@ public sealed partial class PluginsPane : UserControl
                 combo.SelectionChanged += (_, _) =>
                 {
                     if (combo.SelectedItem is ComboBoxItem { Tag: string value })
-                        WriteSetting(plugin, field, value, status);
+                        push(value);
                 };
                 return combo;
             }
@@ -549,10 +551,26 @@ public sealed partial class PluginsPane : UserControl
                     TextWrapping = TextWrapping.Wrap,
                 };
                 AutomationProperties.SetAutomationId(text, automationId);
-                text.LostFocus += (_, _) => WriteSetting(plugin, field, text.Text, status);
+                text.LostFocus += (_, _) => push(text.Text);
                 return text;
             }
         }
+    }
+
+    /// <summary>
+    /// 同一个值连续写两次不算一次修改：<see cref="NumberBox"/> 的 <c>ValueChanged</c> 会为
+    /// 一次输入发两遍，日志里就会重复「已应用新设置」。这里记住上次写出去的值，重复的丢掉。
+    /// </summary>
+    private static Action<string> Dedup(string initial, Action<string> write)
+    {
+        string last = initial;
+        return value =>
+        {
+            if (string.Equals(value, last, StringComparison.Ordinal))
+                return;
+            last = value;
+            write(value);
+        };
     }
 
     /// <summary>
