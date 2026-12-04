@@ -46,8 +46,17 @@ if ($Proxy) {
     $env:HTTP_PROXY = $Proxy
 }
 
+# 安装包也放一份到 R2：官网/群公告直接用这个链接，不用去翻 GitHub Release。
+# 除了带版本号的那份，再写一份 LauncherVI-Setup-latest.exe 当固定链接，
+# 这样对外只需要记一个地址。
+$setupDir = Join-Path (Split-Path $root -Parent) '.preview\publish\setup'
+$setupExe = Join-Path $setupDir "LauncherVI-Setup-$Version.exe"
+if (-not (Test-Path $setupExe)) { throw "缺少安装包：$setupExe（先跑 tools\build-installer.ps1）" }
+
 $uploads = @(
     @{ Key = "launcher/packages/LauncherVI-$Version.zip"; File = $zip },
+    @{ Key = "launcher/setup/LauncherVI-Setup-$Version.exe"; File = $setupExe },
+    @{ Key = 'launcher/setup/LauncherVI-Setup-latest.exe'; File = $setupExe },
     @{ Key = 'launcher/manifest.json'; File = $manifest },
     @{ Key = 'launcher/manifest-mirror.json'; File = $mirror }
 )
@@ -69,6 +78,43 @@ foreach ($item in $uploads) {
     if (-not $done) { throw "上传失败：$($item.Key)" }
 }
 
+# ── 清理旧版本 ───────────────────────────────────────────────────────────
+# 只留当前版本：旧 zip 和旧安装包都删掉，否则桶里越攒越大，用户也容易点到旧版。
+# wrangler 没有 list，所以走 Cloudflare REST（同一份令牌，需要 R2 读写权限）。
+function Get-R2Keys([string]$prefix) {
+    $uri = "https://api.cloudflare.com/client/v4/accounts/$AccountId/r2/buckets/$Bucket/objects?prefix=$prefix&per_page=200"
+    $response = Invoke-RestMethod -Uri $uri -Headers @{ Authorization = "Bearer $token" } -TimeoutSec 60
+    if (-not $response.success) { throw "列不出 $prefix 下的对象" }
+    return @($response.result | ForEach-Object { $_.key })
+}
+
+function Remove-R2Key([string]$key) {
+    $encoded = [uri]::EscapeDataString($key)
+    $uri = "https://api.cloudflare.com/client/v4/accounts/$AccountId/r2/buckets/$Bucket/objects/$encoded"
+    $response = Invoke-RestMethod -Method Delete -Uri $uri -Headers @{ Authorization = "Bearer $token" } -TimeoutSec 60
+    if (-not $response.success) { throw "删不掉 $key" }
+}
+
+Write-Host ''
+Write-Host '==> 清理旧版本'
+
+$keepPackage = "launcher/packages/LauncherVI-$Version.zip"
+foreach ($key in Get-R2Keys 'launcher/packages/') {
+    if ($key -eq $keepPackage) { continue }
+    Remove-R2Key $key
+    Write-Host ("    删除 {0}" -f $key)
+}
+
+$keepSetup = @(
+    "launcher/setup/LauncherVI-Setup-$Version.exe",
+    'launcher/setup/LauncherVI-Setup-latest.exe'
+)
+foreach ($key in Get-R2Keys 'launcher/setup/') {
+    if ($keepSetup -contains $key) { continue }
+    Remove-R2Key $key
+    Write-Host ("    删除 {0}" -f $key)
+}
+
 Write-Host ''
 Write-Host '==> 验证公网可读'
 
@@ -86,8 +132,10 @@ function Get-Remote([string]$path) {
 $manifestRemote = Get-Remote 'launcher/manifest.json'
 $mirrorRemote = Get-Remote 'launcher/manifest-mirror.json'
 $packageRemote = Get-Remote "launcher/packages/LauncherVI-$Version.zip"
+$setupRemote = Get-Remote "launcher/setup/LauncherVI-Setup-$Version.exe"
+$latestRemote = Get-Remote 'launcher/setup/LauncherVI-Setup-latest.exe'
 
-foreach ($result in @($manifestRemote, $mirrorRemote, $packageRemote)) {
+foreach ($result in @($manifestRemote, $mirrorRemote, $packageRemote, $setupRemote, $latestRemote)) {
     Write-Host ("    {0}  {1}  length={2}" -f ($(if ($result.Ok) { 'OK  ' } else { 'FAIL' })), $result.Url, $result.Length)
 }
 
