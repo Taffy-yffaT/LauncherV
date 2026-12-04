@@ -7,6 +7,8 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;themepack/**;InfoHost/**;Updates/**;tests/**;bootstrap/**;LauncherVI.PluginApi/**;plugins/**</DefaultItemExcludes>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+    <WindowsAppSdkIncludeVersionInfo>true</WindowsAppSdkIncludeVersionInfo>
     <!-- 自己写 Main：缺 Windows App Runtime 时要先弹窗引导，而不是让 XAML 初始化直接崩。 -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <StartupObject>LauncherVI.Program</StartupObject>

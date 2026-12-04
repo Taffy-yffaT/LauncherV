@@ -206,7 +206,8 @@ internal static class RepositoryExtras
             return new(false, "契约既没有可用的 source，也没有 command，没法自动安装");
         }
 
-        return await RunCommandAsync(extra, target, portExe, portDir, contractEnvironment, log, report, token)
+        TimeSpan commandTimeout = extra.Source is { IsUsable: true } ? TimeSpan.FromMinutes(2) : CommandTimeout;
+        return await RunCommandAsync(extra, target, portExe, portDir, contractEnvironment, log, report, commandTimeout, token)
             .ConfigureAwait(false);
     }
 
@@ -405,7 +406,7 @@ internal static class RepositoryExtras
                         value.Total > 0 ? Math.Clamp(value.Received * 100.0 / value.Total, 0, 100) : null);
                 });
                 var result = await LauncherNet.DownloadAsync(candidate, destination, MaxDownloadBytes, progress, token,
-                    sha256.Length > 0 ? sha256 : null).ConfigureAwait(false);
+                    sha256.Length > 0 ? sha256 : null, idleTimeout: TimeSpan.FromSeconds(25)).ConfigureAwait(false);
                 log($"可选文件 {extra.Id}：{Path.GetFileName(result.File)} " +
                     $"{LauncherPaths.FormatBytes(result.Bytes)} 下载完成（{label}）", "info");
                 return new(true, "下载完成");
@@ -478,7 +479,7 @@ internal static class RepositoryExtras
     // ------------------------------------------------------------------ 端口自己的下载命令（command）
     private static async Task<RepositoryExtraInstallOutcome> RunCommandAsync(RepositoryExtra extra, string target,
         string portExe, string portDir, IReadOnlyDictionary<string, string> contractEnvironment, ExtraLog log,
-        Action<string, double?> report, CancellationToken token)
+        Action<string, double?> report, TimeSpan commandTimeout, CancellationToken token)
     {
         if (portExe.Length == 0 || !File.Exists(portExe))
             return new(false, $"端口程序不在，跑不了下载命令：{portExe}");
@@ -500,7 +501,7 @@ internal static class RepositoryExtras
             process = LauncherExe.StartTracked(portExe, extra.Command, portDir, env,
                 line => log(line, "info"), LauncherRuntime.Settings.Ui.LogMode);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(CommandTimeout);
+            timeout.CancelAfter(commandTimeout);
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
             if (process.ExitCode != 0)
                 return new(false, $"端口下载命令退出码 {process.ExitCode}");
@@ -515,7 +516,7 @@ internal static class RepositoryExtras
             if (process is { HasExited: false })
                 LauncherJob.KillTree(process);
             token.ThrowIfCancellationRequested();
-            return new(false, $"端口下载命令超过 {CommandTimeout.TotalMinutes:0} 分钟没有结束，已结束它");
+            return new(false, $"端口下载命令超过 {commandTimeout.TotalMinutes:0} 分钟没有结束，已结束它");
         }
         catch (Exception error) when (error is IOException or InvalidOperationException
                                           or System.ComponentModel.Win32Exception or NotSupportedException)

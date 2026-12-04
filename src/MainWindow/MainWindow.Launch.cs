@@ -861,23 +861,33 @@ public sealed partial class MainWindow
                 ? repoSlot
                 : settings.Saves.ActiveSlot;
             string runtimeSavesDir = LauncherSaves.ResolveRuntimeSavesDir(plan.Env, LauncherPaths.DataDir);
-            if (activeSlot.Length > 0 && runtimeSavesDir.Length > 0)
+            token.ThrowIfCancellationRequested();
+            var pendingSave = LauncherSaves.ApplyPendingSlot(settings, repo, runtimeSavesDir,
+                () => LauncherSettingsStore.Save(settings));
+            if (pendingSave is { Ok: false })
             {
-                string sourceSavesDir = runtimeSavesDir;
-                if (!LauncherSaves.ListSlots(runtimeSavesDir).Any(s => string.Equals(s.Id, activeSlot, StringComparison.OrdinalIgnoreCase)))
+                await FailAsync(_text.Get("launchFailedTitle"), pendingSave.Error ?? "同步存档失败")
+                    .ConfigureAwait(true);
+                return;
+            }
+            if (pendingSave is { Ok: true })
+                job.Log($"已从选中的来源同步存档：{activeSlot} → {runtimeSavesDir}");
+            else if (activeSlot.Length > 0 && runtimeSavesDir.Length > 0
+                     && !LauncherSaves.ListSlots(runtimeSavesDir).Any(s => string.Equals(s.Id, activeSlot, StringComparison.OrdinalIgnoreCase)))
+            {
+                // Older settings only stored a slot ID. Try the configured root before discovery
+                // when the game has no copy yet, and leave existing game progress alone.
+                var candidates = LauncherSaves.DiscoverRoots().Select(root => root.SavesDir)
+                    .Prepend(LauncherSaves.ResolveSavesDirFor(settings, repo));
+                foreach (string sourceSavesDir in candidates)
                 {
-                    foreach (var root in LauncherSaves.DiscoverRoots())
-                    {
-                        if (LauncherSaves.ListSlots(root.SavesDir).Any(s => string.Equals(s.Id, activeSlot, StringComparison.OrdinalIgnoreCase)))
-                        {
-                            sourceSavesDir = root.SavesDir;
-                            break;
-                        }
-                    }
+                    if (!LauncherSaves.ListSlots(sourceSavesDir).Any(s => string.Equals(s.Id, activeSlot, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                    var saveApplied = LauncherSaves.EnsureSlotInSavesDir(sourceSavesDir, runtimeSavesDir, activeSlot);
+                    if (saveApplied.Ok)
+                        job.Log($"已同步存档：{activeSlot} → {runtimeSavesDir}");
+                    break;
                 }
-                var saveApplied = LauncherSaves.EnsureSlotInSavesDir(sourceSavesDir, runtimeSavesDir, activeSlot);
-                if (saveApplied.Ok)
-                    job.Log($"已同步并激活存档：{activeSlot} → {runtimeSavesDir}");
             }
 
             // Capture the port's output so a refusal ("invalid value for --res", a missing
@@ -1434,6 +1444,27 @@ public sealed partial class MainWindow
             string caption = Localized(extra.Downloading, _text.Get("extraDownloading"));
             StartStage(caption);
             SetGameLaunchLoadingStatus(caption, null);
+            if (Root.XamlRoot is { } xamlRoot)
+            {
+                var theme = LauncherDialogTheme.FromPalette(_palette,
+                    _appearance.WindowStyle == AppearanceWindowStyle.Windows11);
+                var dialog = LauncherDialog.Create(xamlRoot, theme,
+                    string.Format(CultureInfo.CurrentCulture, _text.Get("extraDownloadTitle"), extra.Id),
+                    LauncherDialog.Text(_text.Get("extraDownloadChoice"), theme),
+                    primaryButtonText: _text.Get("extraDownloadNow"),
+                    closeButtonText: _text.Get("extraDownloadSkip"),
+                    defaultButton: ContentDialogButton.Close);
+                using var dismiss = token.Register(() => DispatcherQueue.TryEnqueue(() => dialog.Hide()));
+                var choice = await dialog.ShowAsync();
+                token.ThrowIfCancellationRequested();
+                if (choice != ContentDialogResult.Primary)
+                {
+                    MarkExtraState(settings, repo, extra.Id, RepositoryExtras.FailureState());
+                    job.Log($"可选文件 {extra.Id}：用户选择继续，不等待下载", "info");
+                    continue;
+                }
+            }
+
             job.Log($"可选文件 {extra.Id}：{target} 里还没有 {extra.Marker}，开始安装 —— {DescribeExtra(extra)}");
 
             var outcome = await RepositoryExtras.EnsureAsync(extra, target, exe, installed.PortDir,

@@ -94,6 +94,7 @@ internal static class LauncherPaths
         if (string.IsNullOrWhiteSpace(target))
             throw new ArgumentException("数据目录不能为空", nameof(target));
         string root = Path.GetFullPath(target.Trim());
+        EnsureDataOutsideInstallation(root);
         string current = DataDir;
         if (string.Equals(root.TrimEnd(Path.DirectorySeparatorChar), current.TrimEnd(Path.DirectorySeparatorChar),
                 StringComparison.OrdinalIgnoreCase))
@@ -142,6 +143,23 @@ internal static class LauncherPaths
         File.WriteAllText(DataRootAnchorFile, root);
         DataDir = root;
         return copied;
+    }
+
+    internal static void EnsureDataOutsideInstallation(string dataDirectory)
+    {
+        // Resolve existing parent junctions too. A migration target may not exist yet.
+        static string ResolveDirectory(DirectoryInfo directory)
+        {
+            if (directory.Parent is null) return directory.FullName;
+            var path = new DirectoryInfo(Path.Combine(ResolveDirectory(directory.Parent), directory.Name));
+            return path.Exists && path.ResolveLinkTarget(true) is { } target ? target.FullName : path.FullName;
+        }
+
+        string relative = Path.GetRelativePath(ResolveDirectory(new DirectoryInfo(AppContext.BaseDirectory)),
+            ResolveDirectory(new DirectoryInfo(dataDirectory)));
+        if (!Path.IsPathRooted(relative) && relative != ".."
+            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            throw new InvalidOperationException("更新会替换安装目录。请在设置的目录页选择安装目录以外的数据目录，再重启启动器。");
     }
 
     internal static string EnsureDir(string dir)

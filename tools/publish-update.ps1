@@ -1,11 +1,11 @@
-# 把安装阶段产出的自更新包与签名清单传到 R2（启动器「检查更新」读的就是这里）。
+﻿# 把安装阶段产出的自更新包与签名清单传到 R2（启动器「检查更新」读的就是这里）。
 #
 # 凭据从 tools\secrets\cloudflare-r2.token 读（不进版本库）；也可以直接用环境变量
 # CLOUDFLARE_API_TOKEN 覆盖。用法：
-#   pwsh -NoProfile -File tools\publish-update.ps1 -Version 0.1.0-alpha.1
+#   pwsh -NoProfile -File tools\publish-update.ps1 -Version 0.2.0.2
 #   加上 -Proxy http://127.0.0.1:7890 走代理（本机直连 R2 只有 180 KB/s 左右）
 param(
-    [string]$Version = '0.1.0-alpha.1',
+    [string]$Version = '',
     [string]$Channel = 'alpha',
     [string]$AccountId = 'e4d6390df02bcdd069adf5d4916b4ff3',
     [string]$Bucket = 'launcher-assets',
@@ -16,6 +16,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+if (-not $Version) {
+    $project = [xml](Get-Content -Raw -LiteralPath (Join-Path $root 'LauncherVI.csproj'))
+    $Version = [string]($project.SelectSingleNode('/Project/PropertyGroup/FileVersion').'#text')
+}
+if ($Version -cnotmatch '\A(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){3}\z') {
+    throw '更新包版本必须是四段 FileVersion。'
+}
 $feed = Join-Path (Split-Path $root -Parent) '.preview\publish\feed'
 
 $tokenFile = Join-Path $PSScriptRoot 'secrets\cloudflare-r2.token'
@@ -35,7 +42,7 @@ foreach ($file in @($zip, $manifest, $mirror)) {
 
 $wrangler = Join-Path (Split-Path $root -Parent) '.preview\wrangler\node_modules\wrangler\bin\wrangler.js'
 if (-not (Test-Path $wrangler)) { throw "找不到 wrangler：$wrangler" }
-$node = (Get-Command node -ErrorAction SilentlyContinue)?.Source
+$node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { $node = 'E:\Nodejs\node.exe' }
 if (-not (Test-Path $node)) { throw "找不到 node.exe（wrangler 需要它）" }
 

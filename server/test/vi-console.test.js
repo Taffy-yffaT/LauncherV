@@ -19,7 +19,7 @@ async function start(t) {
     assert.equal(path.dirname(resolved), base, 'cleanup stays within server/.test-tmp');
     await fs.rm(resolved, { recursive: true, force: true });
   });
-  return { origin, adminKey, async request(route, options = {}) {
+  return { origin, adminKey, dataDir, async request(route, options = {}) {
     const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.origin === false ? {} : { Origin: origin }), ...options.headers };
     return fetch(origin + route, { ...options, headers });
   } };
@@ -29,6 +29,29 @@ async function login(s) {
   assert.equal(response.status, 200);
   return response.headers.get('set-cookie').split(';', 1)[0];
 }
+test('unavailable audit destination keeps a draft unpublished and retryable', async t => {
+  const s = await start(t);
+  const owner = { Cookie: await login(s) };
+  const notes = '/api/launcher/admin/vi/notes';
+  const initial = await s.request(notes, { headers: owner });
+  const saved = await s.request(notes, {
+    method: 'PUT', headers: { ...owner, 'If-Match': initial.headers.get('etag') },
+    body: JSON.stringify({ id: 'draft', version: '0.2.0', text: { 'zh-CN': '一', 'zh-Hant': '一', en: 'One', ja: '一' } }),
+  });
+  assert.equal(saved.status, 200);
+  const audit = path.join(s.dataDir, 'vi-audit.jsonl');
+  await fs.rename(audit, audit + '.saved');
+  await fs.mkdir(audit);
+  const publish = () => s.request(notes + '/draft/publish', { method: 'POST',
+    headers: { ...owner, 'If-Match': saved.headers.get('etag') } });
+  assert.equal((await publish()).status, 500);
+  assert.deepEqual((await (await s.request('/api/launcher/notes')).json()).notes, []);
+  assert.equal(JSON.parse(await fs.readFile(path.join(s.dataDir, 'vi-console.json'), 'utf8')).notes[0].status, 'draft');
+  await fs.rmdir(audit);
+  await fs.rename(audit + '.saved', audit);
+  assert.equal((await publish()).status, 200);
+});
+
 test('release note editor values survive saving and publishing', async t => {
   const s = await start(t);
   const owner = { Cookie: await login(s) };

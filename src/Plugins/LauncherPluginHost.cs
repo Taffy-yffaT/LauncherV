@@ -20,7 +20,7 @@ internal sealed class LauncherPluginHost
     private readonly List<LoadedPlugin> _plugins = [];
     private readonly Dictionary<string, IPluginSettings> _settings = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _disabled = new(StringComparer.OrdinalIgnoreCase);
-    // 禁用列表文件这次启动前是否存在：不存在 = 首次运行，默认把所有插件关掉（见 DisableAllOnFirstRun）。
+    // 禁用列表文件这次启动前是否存在：不存在 = 首次运行，默认把所有插件关掉。
     private bool _disabledListExisted;
     private readonly LauncherPluginServices _services;
     private bool _started;
@@ -155,17 +155,15 @@ internal sealed class LauncherPluginHost
 
         if (enabled)
         {
-            if (!_disabled.Remove(pluginId))
-            {
-                plugin.UserDisabled = false;
-                return true;
-            }
-            SaveDisabledList();
-            // Reload it from disk now: it was never instantiated while disabled.
-            plugin.UserDisabled = false;
-            if (plugin.Instance is null && !plugin.Enabled)
-                Reload(plugin);
-            return plugin.Enabled;
+            if (_disabled.Remove(pluginId))
+                SaveDisabledList();
+            if (plugin.Enabled) return true;
+            string folder = plugin.Folder;
+            plugin.ReleaseReferences();
+            _plugins.Remove(plugin);
+            LoadOne(folder);
+            return _plugins.Any(candidate => candidate.Enabled &&
+                string.Equals(candidate.Manifest.Id, pluginId, StringComparison.OrdinalIgnoreCase));
         }
 
         _disabled.Add(pluginId);
@@ -175,13 +173,6 @@ internal sealed class LauncherPluginHost
         // Unload the assembly as well, so "disabled" also means "not resident".
         plugin.ReleaseReferences();
         return true;
-    }
-
-    private void Reload(LoadedPlugin plugin)
-    {
-        string folder = plugin.Folder;
-        _plugins.Remove(plugin);
-        LoadOne(folder);
     }
 
     /// <summary>Copy a plugin folder (or a folder containing one) into <c>plugins/</c>.</summary>
@@ -344,33 +335,9 @@ internal sealed class LauncherPluginHost
         if (_started)
             return;
         _started = true;
-        ScanForNew();
-        DisableAllOnFirstRun();
-    }
-
-    /// <summary>
-    /// 首次启动把发现的插件全部关掉。
-    ///
-    /// 插件是"执行第三方代码"的能力，默认应该是**关着**的 —— 之前的默认是"装上就开"，
-    /// 结果第一次进启动器，首页凭空多出几个组件，用户并不知道它们从哪来。
-    /// 用「禁用列表文件是否存在」当判据：文件一旦写出来，之后就完全听用户的，
-    /// 他开了哪个就一直是开的，不会再被这里覆盖。
-    /// </summary>
-    private void DisableAllOnFirstRun()
-    {
-        if (_disabledListExisted || _plugins.Count == 0)
-            return;
-
-        foreach (var plugin in _plugins)
-        {
-            _disabled.Add(plugin.Manifest.Id);
-            plugin.UserDisabled = true;
-            plugin.Enabled = false;
-        }
-
-        SaveDisabledList();
-        LauncherLog.Write("plugins",
-            $"首次启动：{_plugins.Count} 个插件默认全部关闭（可在 设置 → 插件 里逐个开启）");
+        var discovered = ScanForNew(initiallyDisabled: !_disabledListExisted);
+        if (!_disabledListExisted && discovered.Count > 0)
+            SaveDisabledList();
     }
 
     /// <summary>
@@ -380,7 +347,7 @@ internal sealed class LauncherPluginHost
     /// whenever its window becomes active, so a plugin copied into <c>plugins/</c> shows
     /// up without restarting. Already loaded ids are skipped.
     /// </summary>
-    internal List<LoadedPlugin> ScanForNew()
+    internal List<LoadedPlugin> ScanForNew(bool initiallyDisabled = false)
     {
         var added = new List<LoadedPlugin>();
         string root;
@@ -413,7 +380,7 @@ internal sealed class LauncherPluginHost
             int before = _plugins.Count;
             if (IsAlreadyLoaded(folder))
                 continue;
-            LoadOne(folder);
+            LoadOne(folder, initiallyDisabled);
             if (_plugins.Count > before)
                 added.Add(_plugins[^1]);
         }
@@ -453,7 +420,7 @@ internal sealed class LauncherPluginHost
         return false;
     }
 
-    private void LoadOne(string folder)
+    private void LoadOne(string folder, bool initiallyDisabled = false)
     {
         string name = Path.GetFileName(folder);
         string manifestPath = Path.Combine(folder, PluginContract.ManifestFileName);
@@ -492,6 +459,7 @@ internal sealed class LauncherPluginHost
         var loaded = new LoadedPlugin(manifest, folder);
 
         // A plugin the player switched off is remembered by id and never instantiated.
+        if (initiallyDisabled) _disabled.Add(manifest.Id);
         if (_disabled.Contains(manifest.Id))
         {
             loaded.UserDisabled = true;

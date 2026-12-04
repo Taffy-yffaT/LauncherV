@@ -52,6 +52,12 @@ class ConsoleStore {
     return record ? { id: record.id, scopes: record.scopes } : null;
   }
   credentials() { return this.data.credentials.map(({ id, scopes, expiresAt, createdAt, revokedAt }) => ({ id, scopes, expiresAt, createdAt, revokedAt })); }
+  async recordIntent(actor, action) {
+    // Write before committing. This record describes an attempted action even if
+    // the subsequent atomic rename fails.
+    await fs.mkdir(path.dirname(this.audit), { recursive: true, mode: 0o700 });
+    await fs.appendFile(this.audit, JSON.stringify({ at: new Date().toISOString(), actor, action, phase: 'prepared' }) + '\n', { mode: 0o600 });
+  }
   async mutate(actor, action, fn) {
     let release;
     const preceding = this.tail;
@@ -64,11 +70,10 @@ class ConsoleStore {
       const temp = `${this.file}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
       try {
         await fs.writeFile(temp, JSON.stringify(next) + '\n', { flag: 'wx', mode: 0o600 });
+        await this.recordIntent(actor, action);
         await fs.rename(temp, this.file);
       } catch (error) { await fs.rm(temp, { force: true }); throw error; }
       this.data = next;
-      // Audit contains only actor and action identifiers, never token material or note bodies.
-      await fs.appendFile(this.audit, JSON.stringify({ at: new Date().toISOString(), actor, action }) + '\n', { mode: 0o600 });
       return result;
     } finally { release(); }
   }
