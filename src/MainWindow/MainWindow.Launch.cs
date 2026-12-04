@@ -1444,7 +1444,10 @@ public sealed partial class MainWindow
             // 而不是像以前那样把"缺文件"原样留给下一次启动再问一遍。
             MarkExtraState(settings, repo, extra.Id, RepositoryExtras.FailureState());
             job.Log($"可选文件 {extra.Id}：安装失败 —— {outcome.Message}", "error");
-            SetLaunchHint(string.Format(CultureInfo.CurrentCulture, _text.Get("extraInstallFailedFormat"), extra.Id));
+            // 没配代理导致的失败，提示要指到「连接」那页去 —— 否则用户只会反复点启动。
+            SetLaunchHint(outcome.NeedsProxy
+                ? string.Format(CultureInfo.CurrentCulture, _text.Get("extraInstallNoProxyFormat"), extra.Id)
+                : string.Format(CultureInfo.CurrentCulture, _text.Get("extraInstallFailedFormat"), extra.Id));
         }
 
         StopStage();

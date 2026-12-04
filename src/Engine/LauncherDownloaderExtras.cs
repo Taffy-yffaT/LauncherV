@@ -7,7 +7,9 @@ using System.Text.RegularExpressions;
 namespace LauncherVI.Engine;
 
 /// <summary>一次可选组件（extras）安装的结果。失败带一句能直接写进日志的原因。</summary>
-internal readonly record struct RepositoryExtraInstallOutcome(bool Ok, string Message);
+// NeedsProxy：失败原因是「没配代理 + 直连不上」。调用方据此提示去「连接」配代理，
+// 也用来决定还要不要拿端口自己的命令重试（那条同样直连，只会白等）。
+internal readonly record struct RepositoryExtraInstallOutcome(bool Ok, string Message, bool NeedsProxy = false);
 
 /// <summary>安装器的日志出口：一行文字 + 级别（"info" / "warn" / "error"），与作业日志同一套级别名。</summary>
 internal delegate void ExtraLog(string line, string level);
@@ -190,6 +192,13 @@ internal static class RepositoryExtras
             log($"可选文件 {extra.Id}：启动器下载没成功（{outcome.Message}）", "warn");
             if (extra.Command.Count == 0)
                 return outcome;
+            // 没配代理时端口自己的命令同样是直连（它只读系统代理/环境变量，看不到启动器的设置），
+            // 再跑一遍只会白等几分钟，所以直接放弃，把「去配代理」交给界面提示。
+            if (outcome.NeedsProxy)
+            {
+                log($"可选文件 {extra.Id}：没配代理，端口自己的命令同样直连，跳过重试（到「设置 → 连接」配好代理后会再试）", "warn");
+                return outcome;
+            }
             log($"可选文件 {extra.Id}：改试端口自己的下载命令 {string.Join(' ', extra.Command)}", "info");
         }
         else if (extra.Command.Count == 0)
@@ -213,12 +222,23 @@ internal static class RepositoryExtras
                 ? await InstallFilesAsync(extra, source, target, log, report, token).ConfigureAwait(false)
                 : await InstallArchiveAsync(extra, source, target, log, report, token).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            // 连接超时走的也是 OperationCanceledException（HttpClient 的 ConnectTimeout=15s），
+            // 直接把 error.Message 报出去会变成「The operation was canceled.」——
+            // 用户会以为自己按了取消。这里换成明确的超时措辞。
+            bool noProxy = ProxyEnvironment().Count == 0;
+            return new(false, noProxy
+                ? "连接超时：15 秒内没能连上（这台机器没配代理，GitHub 与镜像多半都连不上）"
+                : "连接超时：15 秒内没能连上（检查代理是否可用）", noProxy);
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
-                                          or HttpRequestException or OperationCanceledException or NotSupportedException
+                                          or HttpRequestException or NotSupportedException
                                           or ArgumentException)
         {
             token.ThrowIfCancellationRequested();
-            return new(false, error.Message);
+            bool noProxy = ProxyEnvironment().Count == 0;
+            return new(false, error.Message, noProxy && error is HttpRequestException);
         }
     }
 
