@@ -357,12 +357,14 @@ public sealed partial class PrecompilePane : UserControl
         bool completed = false;
         try
         {
-            var (ok, error, cacheDir) = contractPlan is not null
+            var (ok, error, cacheDir, exitCode) = contractPlan is not null
                 ? await LauncherPrecompile.RunPlanAsync(job, contractPlan, _cancellation.Token,
                     progress: null, showConsole: settings.Ui.LogMode).ConfigureAwait(true)
                 : await LauncherPrecompile.RunAsync(job, adapter!, settings, installed,
                     LauncherRuntime.GameExePath(), _cancellation.Token,
                     progress: null, showConsole: settings.Ui.LogMode).ConfigureAwait(true);
+            // 面板上没有日志页，但失败排查全靠这一行：写进日志文件，别只留在界面上。
+            LauncherLog.Write("precompile", $"预编译进程退出码 {exitCode.ToString(CultureInfo.InvariantCulture)}（缓存 {cacheDir}）");
             completed = ok;
             if (ReferenceEquals(_job, job))
             {

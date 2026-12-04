@@ -500,40 +500,51 @@ internal sealed class LauncherSettings
     /// </summary>
     internal static bool SkipNextWarmAttemptCredit { get; set; }
 
-    /// <summary>一条预热记录解出来的三件事：属于哪个版本、自动试过几次、是否真的产出过。</summary>
-    private readonly record struct PipelineWarmMark(string Version, int Attempts, bool Warmed);
-
     // 记录格式与 Compiled 保持同一路子（"版本|…"），坏串一律当没记过：宁可多试一次，
-    // 也不要因为一串手改坏的字符把管线预热永久关掉。
-    private static bool TryParsePipelineWarmMark(string? raw, out PipelineWarmMark mark)
+    // 也不要因为一串手改坏的字符把管线预热永久关掉。格式与判定在 LauncherPipelineWarmup 里
+    // （纯逻辑，测试工程直接编它）；这边只负责把它接到设置上。
+    private static bool TryParsePipelineWarmMark(string? raw, out LauncherPipelineWarmup.WarmRecord mark) =>
+        LauncherPipelineWarmup.WarmRecord.TryParse(raw, out mark);
+
+    private static string EncodePipelineWarmMark(string version, int attempts, bool warmed,
+        LauncherPipelineWarmup.IndexStamp index) =>
+        new LauncherPipelineWarmup.WarmRecord(version, attempts, warmed, index).Encode();
+
+    /// <summary>端口缓存里那本管线索引现在的指纹（大小 + 写入时间）。</summary>
+    internal LauncherPipelineWarmup.IndexStamp CurrentPipelineIndex(string repo) =>
+        LauncherPipelineWarmup.IndexStamp.Read(PipelineWarmupDir(repo));
+
+    /// <summary>上次记账时那本索引的指纹；没记过、换了版本、老格式都是 <c>Unknown</c>。</summary>
+    internal LauncherPipelineWarmup.IndexStamp RecordedPipelineIndex(string repo, string version)
     {
-        mark = default;
-        if (string.IsNullOrWhiteSpace(raw))
-            return false;
-        string[] parts = raw.Split('|');
-        if (parts.Length < 2)
-            return false;
-        string version = parts[0].Trim();
-        if (version.Length == 0
-            || !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int attempts))
-            return false;
-        mark = new PipelineWarmMark(version, Math.Clamp(attempts, 0, 99),
-            parts.Length >= 4 && string.Equals(parts[3], "warm", StringComparison.OrdinalIgnoreCase));
-        return true;
+        if (repo.Length == 0 || version.Length == 0)
+            return LauncherPipelineWarmup.IndexStamp.Unknown;
+        return Precompile.PipelineWarm.TryGetValue(repo, out string? raw)
+               && TryParsePipelineWarmMark(raw, out var mark)
+               && string.Equals(mark.Version, version, StringComparison.OrdinalIgnoreCase)
+            ? mark.Index
+            : LauncherPipelineWarmup.IndexStamp.Unknown;
     }
 
-    private static string EncodePipelineWarmMark(string version, int attempts, bool warmed) =>
-        $"{version}|{attempts}|{DateTime.UtcNow:o}{(warmed ? "|warm" : string.Empty)}";
+    /// <summary>端口的管线目录（索引、台账、管线库都在这一个目录里）。</summary>
+    internal string PipelineWarmupDir(string repo) =>
+        Path.Combine(LauncherPrecompile.PortCacheDir(this, repo), "pipelines");
 
-    /// <summary>这个仓库的这个版本，端口是不是真的产出过管线清单/管线库（与着色器翻译无关）。</summary>
+    /// <summary>
+    /// 这个仓库的这个版本，端口是不是真的产出过管线（与着色器翻译无关）。
+    /// <para>
+    /// 只有「打过 warm 标、且当时的索引指纹和现在一样」才算。索引变了（又玩了一局、
+    /// 解锁了新管线）就不算 —— 那种情况本就该再补一次。老格式的记录没有指纹，
+    /// 一律当没预热过：它们那个 warm 标就是「目录里有非空文件」这条坏判据打上去的。
+    /// </para>
+    /// </summary>
     internal bool IsPipelineWarm(string repo, string version)
     {
         if (repo.Length == 0 || version.Length == 0)
             return false;
         return Precompile.PipelineWarm.TryGetValue(repo, out string? raw)
                && TryParsePipelineWarmMark(raw, out var mark)
-               && mark.Warmed
-               && string.Equals(mark.Version, version, StringComparison.OrdinalIgnoreCase);
+               && mark.IsWarmFor(version, CurrentPipelineIndex(repo));
     }
 
     /// <summary>这个版本已经自动试过几次管线预热；换版本、没记过都算 0。</summary>
@@ -566,30 +577,35 @@ internal sealed class LauncherSettings
         if (SkipNextWarmAttemptCredit)
         {
             // 一次性信号：读完就清掉，别让下一次真正的空跑也白得一次免计。
+            // 也不记索引指纹：这一趟目录里本来就没有索引，等它真的出现时才算「变了」。
             SkipNextWarmAttemptCredit = false;
             return PipelineWarmAttempts(repo, version);
         }
 
+        var index = CurrentPipelineIndex(repo);
         bool warmed = false;
         int attempts = 0;
         if (Precompile.PipelineWarm.TryGetValue(repo, out string? raw)
             && TryParsePipelineWarmMark(raw, out var mark)
             && string.Equals(mark.Version, version, StringComparison.OrdinalIgnoreCase))
         {
-            warmed = mark.Warmed;
             attempts = mark.Attempts;
+            // 索引没变才保留原来的 warm 标；索引变了说明有新的管线要热，旧的 warm 不再作数
+            // （留下来的话 IsPipelineWarm 会拿新索引配上老 warm，又变成「没产出也算预热过」）。
+            warmed = mark.Warmed && mark.Index == index;
         }
         attempts = Math.Min(attempts + 1, 99);
-        Precompile.PipelineWarm[repo] = EncodePipelineWarmMark(version, attempts, warmed);
+        Precompile.PipelineWarm[repo] = EncodePipelineWarmMark(version, attempts, warmed, index);
         return attempts;
     }
 
-    /// <summary>端口真的产出了管线清单时打标：之后这一版不再自动重跑预热。</summary>
+    /// <summary>端口真的产出了管线（warm-done.txt 有内容 / 本次跑出了 host-pipelines.bin）时打标。</summary>
     internal void MarkPipelineWarmed(string repo, string version)
     {
         if (repo.Length == 0 || version.Length == 0)
             return;
-        Precompile.PipelineWarm[repo] = EncodePipelineWarmMark(version, PipelineWarmAttempts(repo, version), true);
+        Precompile.PipelineWarm[repo] = EncodePipelineWarmMark(version, PipelineWarmAttempts(repo, version), true,
+            CurrentPipelineIndex(repo));
     }
 
 

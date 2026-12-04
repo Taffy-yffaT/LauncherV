@@ -265,12 +265,9 @@ public sealed partial class MainWindow
     private bool ShadersReady(string repo, string version) =>
         LauncherRuntime.Settings.ShadersUsable(repo, version);
 
-    /// <summary>端口管线目录里的三本台账：它们记录过程，不代表预热出了东西。</summary>
-    private static readonly string[] PipelineLedgerFiles = ["slow-pipelines.txt", "warm-bad.txt", "warm-done.txt"];
-
     /// <summary>
-    /// 端口只把管线清单写进它自己配置的缓存目录，而这个目录和启动器算出来的可能不是同一个
-    /// （契约的默认值、per-port 子目录、用户改过的着色器位置）。三处都探一遍，
+    /// 端口只把管线写进它自己配置的缓存目录，而这个目录和启动器算出来的可能不是同一个
+    /// （契约的默认值、per-port 子目录、用户改过的着色器位置）。候选目录都探一遍，
     /// 谁先有产出就算谁的，免得"明明预热过了还每次重跑"。
     /// </summary>
     private static IEnumerable<string> PipelineWarmupDirs(LauncherSettings settings, string repo)
@@ -281,7 +278,7 @@ public sealed partial class MainWindow
         // 现在端口有自己的私有缓存根，索引与台账都在那里，别处的台账不算数。
         var candidates = new List<string>
         {
-            Path.Combine(LauncherPrecompile.PortCacheDir(settings, repo), "pipelines"),
+            settings.PipelineWarmupDir(repo),
         };
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -302,72 +299,69 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// 端口在磁盘上到底有没有留下管线产出。判断依据必须是磁盘而不是进程退出码：
-    /// <c>preload --all</c> 只预热"已知"管线，而"已知"只来自之前运行留下的清单，
-    /// 所以第一次跑必然是 0 条、退出码照样是 0；反过来玩家玩过几局后端口会自己写下
-    /// 管线清单，那时不用再跑预热也该算完成。
+    /// 端口在磁盘上到底有没有留下管线产出。判据是白名单（<see cref="LauncherPipelineWarmup"/>）：
+    /// 只认 <c>warm-done.txt</c> 有内容，或者 <paramref name="sinceUtc"/>（本次预编译的开始时间）
+    /// 之后写出的 <c>host-pipelines.bin</c>。
+    /// <para>
+    /// 曾经这里是黑名单：<c>pipelines</c> 目录里除了三本台账，非空的文件全算产物 —— 而 Darner 的
+    /// 那个目录里剩下的全是索引/输入（<c>known-pipelines.bin</c> 53 MB、<c>adapters</c> 1 B、
+    /// <c>static-samplers.txt</c>……）。玩家玩过一局、端口刚写下清单就判「已预热」，这一版从此
+    /// 再也不跑 <c>preload --all</c>，管线全在游戏里现编译。
+    /// </para>
+    /// 判断依据是磁盘而不是进程退出码：<c>preload --all</c> 只预热"已知"管线，而"已知"只来自
+    /// 之前运行留下的清单，所以第一次跑必然是 0 条、退出码照样是 0。
     /// </summary>
-    private static (bool Produced, int Files, string Dir) PipelineWarmupOutput(LauncherSettings settings, string repo)
-    {
-        foreach (string dir in PipelineWarmupDirs(settings, repo))
-        {
-            if (!Directory.Exists(dir))
-                continue;
-            int files = 0;
-            bool warmDone = false;
-            try
-            {
-                foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-                {
-                    var info = new FileInfo(file);
-                    if (info.Length <= 0)
-                        continue;
-                    if (PipelineLedgerFiles.Contains(info.Name, StringComparer.OrdinalIgnoreCase))
-                    {
-                        // warm-done.txt 有内容 = 端口自己宣布这一轮预热跑完了。
-                        warmDone |= string.Equals(info.Name, "warm-done.txt", StringComparison.OrdinalIgnoreCase);
-                        continue;
-                    }
-                    files += 1;
-                }
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException
-                                              or NotSupportedException)
-            {
-                continue;
-            }
-            if (warmDone || files > 0)
-                return (true, files, dir);
-        }
-        return (false, 0, string.Empty);
-    }
+    private static LauncherPipelineWarmup.WarmOutput PipelineWarmupOutput(LauncherSettings settings, string repo,
+        DateTime? sinceUtc = null) =>
+        LauncherPipelineWarmup.Output(PipelineWarmupDirs(settings, repo), sinceUtc);
 
     /// <summary>
-    /// 这次启动还该不该跑管线预热。判定顺序：端口自己的产出 → 我们的记录 → 尝试次数。
-    /// 上限不是"永远放弃"：端口一产出清单，上面那条磁盘判定就会把这一版收掉。
+    /// 这次启动还该不该跑管线预热。
+    /// <para>
+    /// 「索引存在」只说明现在可以预热了（清单是上一局玩出来的），不代表已经预热过：这种情况要
+    /// 返回 <c>true</c>、本次真的跑一趟 <c>preload --all</c>，跑完再由产物判据决定要不要打 warm 标。
+    /// <see cref="LauncherSettings.MarkPipelineWarmed"/> 只允许在产物判据成立时调用。
+    /// </para>
+    /// 判定顺序：端口的预热台账已有成果 → 我们的记录（含索引指纹）→ 索引变了没有 → 自动尝试次数。
+    /// 上限不是"永远放弃"：索引一变，第三条就又会放行一次。
     /// </summary>
     private static bool PipelineWarmupPending(LauncherJob job, LauncherSettings settings, string repo, string version)
     {
-        var produced = PipelineWarmupOutput(settings, repo);
-        if (produced.Produced)
+        // 1) 端口的预热台账已经有内容（warm-done.txt 每预热一条管线写一行）。玩一局不会碰它，
+        //    所以它能证明管线那一半真的跑过：补记即可，不用再跑一遍几小时。
+        var done = LauncherPipelineWarmup.Output(PipelineWarmupDirs(settings, repo), null);
+        if (done.Produced)
         {
             if (!settings.IsPipelineWarm(repo, version))
             {
-                // 玩家已经玩过几局、端口自己写下了管线清单：那就不必再空跑一遍预热，直接记上。
                 settings.MarkPipelineWarmed(repo, version);
                 LauncherRuntime.Save();
-                job.Log($"端口已产出管线清单（{produced.Dir}），记为管线已预热");
+                job.Log($"端口已写下 {done.Evidence}（{done.Dir}），记为管线已预热");
             }
             return false;
         }
 
+        // 2) 记过、且那时的索引和现在一模一样 → 这一版的预热仍然算数。
         if (settings.IsPipelineWarm(repo, version))
             return false;
 
+        // 3) 索引出现了（或又变了）：管线清单是玩出来的，现在才真的能预热。
+        //    不看尝试上限 —— 以前的空跑全发生在「没有索引」的时候，那是环境问题，
+        //    不该把额度吃光，更不该让玩家停在「已经预热过」的假象里。
+        var index = settings.CurrentPipelineIndex(repo);
+        if (index.Exists && settings.RecordedPipelineIndex(repo, version) != index)
+        {
+            job.Log("缓存目录里已有管线索引 "
+                    + $"{LauncherPipelineWarmup.IndexFile}（{index.Size.ToString("N0", CultureInfo.InvariantCulture)} 字节）"
+                    + "，本次补跑预热");
+            return true;
+        }
+
+        // 4) 索引没变、也没产出过：按次数封顶，别每次启动都空转一遍几万条着色器。
         int attempts = settings.PipelineWarmAttempts(repo, version);
         if (attempts >= LauncherSettings.PipelineWarmAttemptLimit)
         {
-            job.Log("管线预热已达尝试上限，本次跳过；端口产出清单后会在下次启动补上");
+            job.Log("管线预热已达尝试上限，本次跳过；再玩一局、索引变了会再补一次");
             return false;
         }
 
@@ -1187,12 +1181,14 @@ public sealed partial class MainWindow
 
         // 日志模式：预编译进程自己开命令行窗口，输出直接给它，不再拉到启动器面板里。
         bool showConsole = settings.Ui.LogMode;
-        var (ok, error, exitCode) = contract is not null
+        // 第三项曾经是 CacheDir，被当成退出码打进日志（"预编译进程退出码 C:\…\home\cache"），
+        // 现场只能猜那一趟到底跑没跑。真正的退出码在第四项里。
+        var (ok, error, cacheDir, exitCode) = contract is not null
             ? await LauncherPrecompile.RunPlanAsync(job, contract, token, progress, showConsole).ConfigureAwait(true)
             : await LauncherPrecompile.RunAsync(job, adapter!, settings, installed,
                 LauncherRuntime.GameExePath(), token, progress, showConsole).ConfigureAwait(true);
         // 退出码写进日志：以前端口自己报错退出 0，我们当成功，界面上什么都不留。
-        job.Log($"预编译进程退出码 {exitCode}", "info");
+        job.Log($"预编译进程退出码 {exitCode.ToString(CultureInfo.InvariantCulture)}（缓存 {cacheDir}）", "info");
         if (!ok)
         {
             // 用户按 Esc 取消不是失败：不弹错误框，状态交给流程的 finally 收尾。
@@ -1206,23 +1202,30 @@ public sealed partial class MainWindow
         settings.Stats.LastPrecompileAt = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
 
         // 退出码 0 只说明进程没报错，管线那一半可能一条都没预热：端口手里没有"已知管线"
-        // 清单时它就是 "0 pipelines known" 然后退出 0。所以预热是否真的完成只看磁盘产出，
+        // 清单时它就是 "0 pipelines known" 然后退出 0。所以预热是否真的完成只看磁盘产出
+        // （白名单判据：warm-done.txt 有内容 / 本次跑出了 host-pipelines.bin），
         // 并且这次尝试无论成败都要记 —— 只记成功的话，清单不存在就成了每次启动都空跑。
         int attempt = settings.RecordPipelineWarmAttempt(repo, installed.Version);
-        var produced = PipelineWarmupOutput(settings, repo);
+        var produced = PipelineWarmupOutput(settings, repo, stageStartedAt);
         if (produced.Produced)
         {
             settings.MarkPipelineWarmed(repo, installed.Version);
-            job.Log(produced.Files > 0
-                ? $"管线预热产出：{produced.Files} 个管线文件（{produced.Dir}）"
-                : $"管线预热产出：端口已写下 warm-done.txt（{produced.Dir}）");
+            job.Log($"管线预热产出：{produced.Evidence}（{produced.Dir}）");
         }
         else
         {
-            job.Log("管线预热产出：0 条（端口没有已知管线清单）");
+            // static-samplers.txt / early-pipelines.txt 这类副作用文件写出来了也不算产出：
+            // 只有 warm-done.txt 或本次写出的 host-pipelines.bin 才算。
+            var index = settings.CurrentPipelineIndex(repo);
+            job.Log(index.Exists
+                ? $"管线预热没有留下产物：本次没有写出 {LauncherPipelineWarmup.LibraryFile}，"
+                  + $"{LauncherPipelineWarmup.DoneFile} 也是空的"
+                : $"管线预热产出：0 条（缓存目录里没有 {LauncherPipelineWarmup.IndexFile}，端口读不到已知管线）");
             job.Log(attempt >= LauncherSettings.PipelineWarmAttemptLimit
-                ? $"管线预热未产出，已达尝试上限（{attempt}/{LauncherSettings.PipelineWarmAttemptLimit}）；端口产出清单后会在下次启动补上"
-                : $"管线预热未产出，已记录第 {attempt}/{LauncherSettings.PipelineWarmAttemptLimit} 次尝试；玩过一局、端口留下清单后下次启动会补",
+                ? $"管线预热未产出，已达尝试上限（{attempt}/{LauncherSettings.PipelineWarmAttemptLimit}）；"
+                  + "再玩一局、索引变了会再补一次"
+                : $"管线预热未产出，已记录第 {attempt}/{LauncherSettings.PipelineWarmAttemptLimit} 次尝试；"
+                  + "玩过一局、端口写下索引后，下次启动会再补一次",
                 "warn");
         }
         LauncherRuntime.Save();

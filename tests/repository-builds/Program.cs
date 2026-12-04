@@ -1014,6 +1014,128 @@ Check(legacyExtra.Source is null && legacyExtra.Command.SequenceEqual(["get-old"
     "an old contract with only a port command still parses and stays installable");
 
 
+// ——— 管线预热判据（Darner 部署后「完全不 warm」那次事故）———————————————
+// 端口 pipelines 目录里除了台账全是索引/输入。旧判据「有非空文件就算预热过」让玩家玩过一局
+// 就永久打上 warm 标，从此一条管线都不热。新判据是白名单：warm-done.txt 有内容，或者
+// host-pipelines.bin 晚于本次预编译的开始时间。这里按真机目录的样子一件件摆出来验。
+string warmRoot = Path.Combine(Path.GetTempPath(), "launcher-warm-checks-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(warmRoot);
+
+string WarmDir(string name)
+{
+    string dir = Path.Combine(warmRoot, name, "pipelines");
+    Directory.CreateDirectory(dir);
+    return dir;
+}
+
+void PortFile(string dir, string name, int bytes, DateTime? writtenUtc = null)
+{
+    string path = Path.Combine(dir, name);
+    File.WriteAllBytes(path, new byte[bytes]);
+    if (writtenUtc is { } written)
+        File.SetLastWriteTimeUtc(path, written);
+}
+
+// 真机现场（C:\...\ports\trustno1-darner\20261204_4\home\cache\pipelines）：
+// 三本台账 + 索引 + 锁 + adapters + hardware-*，warm-done.txt 一直是 0 字节。
+string realDir = WarmDir("real-deploy");
+PortFile(realDir, "known-pipelines.bin", 4096);
+PortFile(realDir, "known-shaders.bin", 2048);
+PortFile(realDir, "early-pipelines.txt", 900);
+PortFile(realDir, "slow-pipelines.txt", 300);
+PortFile(realDir, "static-samplers.txt", 684);
+PortFile(realDir, "adapters", 1);
+PortFile(realDir, "hardware-10de-28a0", 1);
+PortFile(realDir, "host-pipelines.lock", 0);
+PortFile(realDir, "warm-done.txt", 0);
+PortFile(realDir, "warm-bad.txt", 0);
+DateTime since = new(2026, 12, 4, 10, 1, 47, DateTimeKind.Utc);
+Check(!LauncherPipelineWarmup.Output(realDir, null).Produced,
+    "indexes, locks, adapters and sampler ledgers are not pipeline warm output");
+Check(!LauncherPipelineWarmup.Output(realDir, since).Produced,
+    "the same index-only directory stays unproduced when checked against a run start");
+
+// 玩一局时端口写出的 host-pipelines.bin：晚于本次开始才算这一轮的产物。
+string libraryDir = WarmDir("library");
+PortFile(libraryDir, "known-pipelines.bin", 4096, since);
+PortFile(libraryDir, "host-pipelines.bin", 512, since.AddMinutes(5));
+var freshLibrary = LauncherPipelineWarmup.Output(libraryDir, since);
+Check(freshLibrary.Produced && freshLibrary.Evidence == LauncherPipelineWarmup.LibraryFile,
+    "host-pipelines.bin written after the run start proves this run produced a pipeline library");
+PortFile(libraryDir, "host-pipelines.bin", 512, since.AddMinutes(-5));
+Check(!LauncherPipelineWarmup.Output(libraryDir, since).Produced,
+    "host-pipelines.bin left over from an earlier run does not prove this run produced anything");
+Check(!LauncherPipelineWarmup.Output(libraryDir, null).Produced,
+    "without a run start an old library file never counts on its own");
+PortFile(libraryDir, "host-pipelines.bin", 512, since);
+Check(!LauncherPipelineWarmup.Output(libraryDir, since).Produced,
+    "a library written exactly at the run start is not treated as newer");
+
+// 只有 warm-done.txt 有内容才是与本次运行无关的既成事实。
+string doneDir = WarmDir("warm-done");
+PortFile(doneDir, "known-pipelines.bin", 4096);
+PortFile(doneDir, "warm-done.txt", 3);
+var doneOutput = LauncherPipelineWarmup.Output(doneDir, null);
+Check(doneOutput.Produced && doneOutput.Evidence == LauncherPipelineWarmup.DoneFile,
+    "a non-empty warm-done.txt is pipeline warm output on its own");
+Check(LauncherPipelineWarmup.Output(Path.Combine(warmRoot, "missing", "pipelines"), since).Produced == false,
+    "a directory that does not exist produces nothing");
+
+// 索引指纹：大小 / 写入时间一变，上一次的 warm 记录就不再作数（P1 的失效与旧格式兼容）。
+string indexDir = WarmDir("index-stamp");
+string indexFile = Path.Combine(indexDir, "known-pipelines.bin");
+PortFile(indexDir, "known-pipelines.bin", 1024, since);
+var stamp = LauncherPipelineWarmup.IndexStamp.Read(indexDir);
+Check(stamp.Exists && stamp.Size == 1024 && stamp.WriteTicks == since.Ticks,
+    "the pipeline index fingerprint is its size plus last write time");
+var warmRecord = new LauncherPipelineWarmup.WarmRecord("20261204_4", 1, true, stamp);
+string encodedRecord = warmRecord.Encode();
+Check(LauncherPipelineWarmup.WarmRecord.TryParse(encodedRecord, out var roundTripped)
+       && roundTripped.Version == "20261204_4" && roundTripped.Attempts == 1 && roundTripped.Warmed
+       && roundTripped.Index == stamp,
+    "a warm record round-trips its version, attempts and index fingerprint");
+Check(warmRecord.IsWarmFor("20261204_4", stamp)
+       && !warmRecord.IsWarmFor("20261204_5", stamp),
+    "the fingerprint keeps the warm mark valid for one version only");
+PortFile(indexDir, "known-pipelines.bin", 1024, since.AddMinutes(3));
+var newerMtime = LauncherPipelineWarmup.IndexStamp.Read(indexDir);
+Check(newerMtime.Exists && newerMtime.Size == stamp.Size && newerMtime.WriteTicks != stamp.WriteTicks
+       && !warmRecord.IsWarmFor("20261204_4", newerMtime),
+    "playing another round (same index size, newer write time) invalidates the warm mark");
+PortFile(indexDir, "known-pipelines.bin", 2048, since.AddMinutes(3));
+var grownIndex = LauncherPipelineWarmup.IndexStamp.Read(indexDir);
+Check(grownIndex.Size == 2048 && !warmRecord.IsWarmFor("20261204_4", grownIndex),
+    "a grown pipeline index invalidates the warm mark");
+PortFile(indexDir, "known-pipelines.bin", 0, since);
+Check(LauncherPipelineWarmup.IndexStamp.Read(indexDir) == LauncherPipelineWarmup.IndexStamp.Missing,
+    "a zero-byte index is treated as missing: the port cannot read any pipeline from it");
+File.Delete(indexFile);
+Check(!LauncherPipelineWarmup.IndexStamp.Read(indexDir).Exists, "a removed index reports as missing");
+
+// 旧格式（没有指纹）还要读得出来，但不能再当「已经预热过」——那个 warm 标就是坏判据打的。
+Check(LauncherPipelineWarmup.WarmRecord.TryParse("20261204_4|0|2026-12-04T10:01:47.8024695Z|warm", out var legacyWarm)
+       && legacyWarm.Warmed && legacyWarm.Attempts == 0
+       && legacyWarm.Index == LauncherPipelineWarmup.IndexStamp.Unknown
+       && !legacyWarm.IsWarmFor("20261204_4", grownIndex),
+    "a legacy record without a fingerprint parses but no longer counts as warm");
+Check(LauncherPipelineWarmup.WarmRecord.TryParse("20261204_4|2|2026-12-04T10:01:47Z", out var legacyAttempts)
+       && !legacyAttempts.Warmed && legacyAttempts.Attempts == 2,
+    "a legacy record without the warm flag still reports its attempt count");
+Check(!LauncherPipelineWarmup.WarmRecord.TryParse("20261204_4|nope|x|warm", out _)
+       && !LauncherPipelineWarmup.WarmRecord.TryParse("", out _)
+       && !LauncherPipelineWarmup.WarmRecord.TryParse("||||", out _),
+    "malformed warm records are dropped instead of disabling pipeline warm for good");
+
+try
+{
+    Directory.Delete(warmRoot, true);
+}
+catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+{
+    // 临时目录删不掉不影响结论。
+}
+
+
 Console.WriteLine($"PASS: {passed} repository build checks");
 if (failures > 0)
 {
