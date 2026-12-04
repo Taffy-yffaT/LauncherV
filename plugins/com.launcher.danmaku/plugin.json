@@ -29,7 +29,12 @@
         "max": 200,
         "step": 10,
         "label": "字号",
-        "labels": { "zh-CN": "字号（%）", "en": "Font size (%)", "ja": "文字サイズ（%）", "zh-Hant": "字級（%）" },
+        "labels": {
+          "zh-CN": "字号（%）",
+          "en": "Font size (%)",
+          "ja": "文字サイズ（%）",
+          "zh-Hant": "字級（%）"
+        },
         "hint": "100% = 15px。窗口小的时候调小一点，一条弹幕占的宽度就小。",
         "hints": {
           "zh-CN": "100% = 15px。窗口小的时候调小一点，一条弹幕占的宽度就小。",
@@ -46,7 +51,12 @@
         "max": 1,
         "step": 0.05,
         "label": "气泡透明度",
-        "labels": { "zh-CN": "气泡透明度", "en": "Bubble opacity", "ja": "吹き出しの不透明度", "zh-Hant": "氣泡透明度" },
+        "labels": {
+          "zh-CN": "气泡透明度",
+          "en": "Bubble opacity",
+          "ja": "吹き出しの不透明度",
+          "zh-Hant": "氣泡透明度"
+        },
         "hints": {
           "zh-CN": "只影响气泡底色，文字始终不透明。",
           "en": "Affects the bubble background only; the text stays opaque.",
@@ -62,7 +72,12 @@
         "max": 24,
         "step": 1,
         "label": "轨道数",
-        "labels": { "zh-CN": "轨道数（0 = 自动）", "en": "Lanes (0 = auto)", "ja": "レーン数（0 = 自動）", "zh-Hant": "軌道數（0 = 自動）" },
+        "labels": {
+          "zh-CN": "轨道数（0 = 自动）",
+          "en": "Lanes (0 = auto)",
+          "ja": "レーン数（0 = 自動）",
+          "zh-Hant": "軌道數（0 = 自動）"
+        },
         "hints": {
           "zh-CN": "为了避免遮挡，轨道越少同屏弹幕越少。0 表示按窗口高度自动算。",
           "en": "Fewer lanes means fewer bubbles on screen. 0 derives the count from window height.",
@@ -78,14 +93,94 @@
         "max": 600,
         "step": 20,
         "label": "速度",
-        "labels": { "zh-CN": "速度（px/秒）", "en": "Speed (px/s)", "ja": "速度（px/秒）", "zh-Hant": "速度（px/秒）" }
+        "labels": {
+          "zh-CN": "速度（px/秒）",
+          "en": "Speed (px/s)",
+          "ja": "速度（px/秒）",
+          "zh-Hant": "速度（px/秒）"
+        }
+      },
+      {
+        "key": "motion",
+        "type": "enum",
+        "default": "up",
+        "label": "弹幕运动",
+        "labels": {
+          "zh-CN": "弹幕运动",
+          "en": "Danmaku motion",
+          "ja": "弾幕の動き",
+          "zh-Hant": "彈幕運動"
+        },
+        "hint": "向上飘最接近站点的观感；水平滚动更省地方；静止适合只想扫一眼。",
+        "hints": {
+          "zh-CN": "向上飘最接近站点的观感；水平滚动更省地方；静止适合只想扫一眼。",
+          "en": "Up is closest to the site; scroll takes less room; still is for a quick glance.",
+          "ja": "上へ流れるのがサイトに一番近い。横スクロールは場所を取らない。静止は流し見向け。",
+          "zh-Hant": "向上飄最接近站點的觀感；水平捲動更省空間；靜止適合只想掃一眼。"
+        },
+        "options": [
+          {
+            "value": "up",
+            "label": "向上飘",
+            "labels": {
+              "zh-CN": "向上飘",
+              "en": "Up",
+              "ja": "上へ",
+              "zh-Hant": "向上飄"
+            }
+          },
+          {
+            "value": "scroll",
+            "label": "水平滚动",
+            "labels": {
+              "zh-CN": "水平滚动",
+              "en": "Scroll",
+              "ja": "横スクロール",
+              "zh-Hant": "水平捲動"
+            }
+          },
+          {
+            "value": "still",
+            "label": "静止",
+            "labels": {
+              "zh-CN": "静止",
+              "en": "Still",
+              "ja": "静止",
+              "zh-Hant": "靜止"
+            }
+          }
+        ]
+      },
+      {
+        "key": "effects",
+        "type": "bool",
+        "default": true,
+        "label": "爆发特效",
+        "labels": {
+          "zh-CN": "爆发特效",
+          "en": "Burst effects",
+          "ja": "バースト演出",
+          "zh-Hant": "爆發特效"
+        },
+        "hint": "弹幕刷屏时扇开轨道并轻微脉冲；关掉更省电。",
+        "hints": {
+          "zh-CN": "弹幕刷屏时扇开轨道并轻微脉冲；关掉更省电。",
+          "en": "Spreads lanes with a light pulse when chat bursts; turn off to save power.",
+          "ja": "弾幕が集中すると扇状に散らして軽く脈打つ。切ると省電力。",
+          "zh-Hant": "彈幕洗頻時扇開軌道並輕微脈衝；關掉更省電。"
+        }
       },
       {
         "key": "showGuests",
         "type": "bool",
         "default": true,
         "label": "显示游客弹幕",
-        "labels": { "zh-CN": "显示游客弹幕", "en": "Show guest messages", "ja": "ゲストの弾幕を表示", "zh-Hant": "顯示訪客彈幕" },
+        "labels": {
+          "zh-CN": "显示游客弹幕",
+          "en": "Show guest messages",
+          "ja": "ゲストの弾幕を表示",
+          "zh-Hant": "顯示訪客彈幕"
+        },
         "hints": {
           "zh-CN": "游客弹幕没有昵称和颜色，只显示正文。",
           "en": "Guest messages have no nickname or colour, only the text.",
@@ -98,7 +193,12 @@
         "type": "string",
         "default": "",
         "label": "屏蔽词",
-        "labels": { "zh-CN": "屏蔽词", "en": "Blocked words", "ja": "NG ワード", "zh-Hant": "封鎖詞" },
+        "labels": {
+          "zh-CN": "屏蔽词",
+          "en": "Blocked words",
+          "ja": "NG ワード",
+          "zh-Hant": "封鎖詞"
+        },
         "hints": {
           "zh-CN": "逗号、竖线或换行分隔；命中正文或昵称就丢掉这条。",
           "en": "Separate with commas, pipes or newlines. A hit in the text or the nickname drops the message.",
@@ -111,7 +211,12 @@
         "type": "string",
         "default": "https://vi.ramirinko.top/api/danmaku/events",
         "label": "弹幕流地址",
-        "labels": { "zh-CN": "弹幕流地址", "en": "Stream URL", "ja": "弾幕ストリーム URL", "zh-Hant": "彈幕流網址" },
+        "labels": {
+          "zh-CN": "弹幕流地址",
+          "en": "Stream URL",
+          "ja": "弾幕ストリーム URL",
+          "zh-Hant": "彈幕流網址"
+        },
         "hints": {
           "zh-CN": "默认官方站点；改成镜像或本地调试服务才需要动这里。",
           "en": "Defaults to the official site. Change it only for a mirror or a local test server.",
@@ -127,7 +232,12 @@
         "max": 1,
         "step": 0.05,
         "label": "按钮横向位置",
-        "labels": { "zh-CN": "按钮横向位置", "en": "Button position X", "ja": "ボタン横位置", "zh-Hant": "按鈕橫向位置" },
+        "labels": {
+          "zh-CN": "按钮横向位置",
+          "en": "Button position X",
+          "ja": "ボタン横位置",
+          "zh-Hant": "按鈕橫向位置"
+        },
         "hints": {
           "zh-CN": "0 = 最左，1 = 最右。拖动「弹」按钮会自动写这里；想复位就改回 1。",
           "en": "0 = far left, 1 = far right. Dragging the 弹 button writes this; set it back to 1 to reset.",
@@ -143,7 +253,12 @@
         "max": 1,
         "step": 0.05,
         "label": "按钮纵向位置",
-        "labels": { "zh-CN": "按钮纵向位置", "en": "Button position Y", "ja": "ボタン縦位置", "zh-Hant": "按鈕縱向位置" },
+        "labels": {
+          "zh-CN": "按钮纵向位置",
+          "en": "Button position Y",
+          "ja": "ボタン縦位置",
+          "zh-Hant": "按鈕縱向位置"
+        },
         "hints": {
           "zh-CN": "0 = 最上，1 = 最下。窗口尺寸变了会按比例落回去，不会跑到窗口外面。",
           "en": "0 = top, 1 = bottom. Kept proportional, so resizing the window cannot push it out of view.",
@@ -156,7 +271,12 @@
         "type": "bool",
         "default": false,
         "label": "允许发送弹幕",
-        "labels": { "zh-CN": "允许发送弹幕", "en": "Allow sending", "ja": "弾幕の送信を許可", "zh-Hant": "允許發送彈幕" },
+        "labels": {
+          "zh-CN": "允许发送弹幕",
+          "en": "Allow sending",
+          "ja": "弾幕の送信を許可",
+          "zh-Hant": "允許發送彈幕"
+        },
         "hints": {
           "zh-CN": "默认关闭。打开后「发送」入口才可用：以本机网络身份、游客名义在公开站点发言（站点限 2 条/分钟），不登录也能发，@哦鲸鲸 游客每天 1 次。",
           "en": "Off by default. When on, the Send entry becomes usable: you post to the public site as a guest using this machine's network identity (the site allows 2 per minute). No sign-in needed; @哦鲸鲸 is once a day for guests.",

@@ -71,6 +71,17 @@ internal sealed class DanmakuOverlay : IDisposable
     private readonly Button _likeButton = new();
     private readonly TranslateTransform _boardShift = new();
 
+    /// <summary>
+    /// 展开时盖在弹幕区上的透明命中层。
+    /// 画布本身是 IsHitTestVisible=false（不挡主页的前提），所以"点在哪条弹幕上"
+    /// 这件事只能靠这一层收点击，再问画布要命中结果。
+    /// </summary>
+    private readonly Border _tapLayer = new()
+    {
+        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        IsHitTestVisible = false,
+    };
+
     private readonly CancellationTokenSource _lifetime = new();
 
     private DispatcherQueueTimer? _longPress;
@@ -124,6 +135,7 @@ internal sealed class DanmakuOverlay : IDisposable
         // 根节点故意不设 Background：Canvas 没有背景就不参与命中测试，空白处的点击会
         // 落回下面的主界面。浮层容器是整窗大小的，这一条是「不挡主页」的关键。
         _root.Children.Add(_boardWindow);
+        _root.Children.Add(_tapLayer);
         _boardWindow.Children.Add(_board.Root);
         _board.Root.RenderTransform = _boardShift;
 
@@ -172,6 +184,8 @@ internal sealed class DanmakuOverlay : IDisposable
         _likeButton.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
 
         _boardWindow.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        // 只有展开时才收点击（用于点气泡点赞）；收起后必须放行，否则会把主页的点击吃掉。
+        _tapLayer.IsHitTestVisible = expanded;
         RefreshSendAvailability();
         LayoutEverything();
         _context.Log.Info(expanded ? "弹幕展开" : "弹幕收起（按钮保留，流不断）");
@@ -254,6 +268,7 @@ internal sealed class DanmakuOverlay : IDisposable
         AutomationProperties.SetAutomationId(_dock, "DanmakuDock");
 
         // 手势全在根节点收：Button 自己想怎么捕获都行，冒泡上来的事件照样能看见。
+        _tapLayer.Tapped += OnTapLayerTapped;
         _root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnPointerPressed), true);
         _root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnPointerMoved), true);
         _root.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(OnPointerReleased), true);
@@ -313,6 +328,8 @@ internal sealed class DanmakuOverlay : IDisposable
         _root.Height = _height;
         _boardWindow.Width = _width;
         _boardWindow.Height = _height;
+        _tapLayer.Width = _width;
+        _tapLayer.Height = _height;
 
         double scale = ScaleFactor();
         double fontSize = Math.Round(13 * scale, 1);
@@ -517,6 +534,37 @@ internal sealed class DanmakuOverlay : IDisposable
         Canvas.SetLeft(_dock, x);
         Canvas.SetTop(_dock, y);
         ApplyAnchor();
+    }
+
+    /// <summary>
+    /// 展开时点弹幕区：问画布「这一点命中了哪条」，命中了就去点赞。
+    /// 画布自己是 IsHitTestVisible=false（那是"不挡主页"的前提），
+    /// 所以这里用一层透明 Border 收点击，再把坐标换算到画布坐标系。
+    /// </summary>
+    private async void OnTapLayerTapped(object sender, TappedRoutedEventArgs args)
+    {
+        if (_disposed || !_expanded || _actions is null)
+            return;
+
+        try
+        {
+            var inRoot = args.GetPosition(_root);
+            // 画布被 _boardShift 平移过，得反算回画布自己的坐标。
+            var inBoard = _root.TransformToVisual(_board.Root).TransformPoint(inRoot);
+            var hit = _board.HitTest(inBoard);
+            if (hit is null)
+                return;
+
+            _context.Log.Info($"点赞：命中弹幕 {hit.Id}");
+            var result = await _actions.LikeAsync(hit.Id).ConfigureAwait(true);
+            _context.Log.Info($"点赞结果：{result.Outcome}" +
+                (result.Count > 0 ? $"（{result.Count}）" : string.Empty));
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException
+                                          or System.Runtime.InteropServices.COMException)
+        {
+            _context.Log.Info($"点赞失败：{error.GetType().Name} {error.Message}");
+        }
     }
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs args)

@@ -425,7 +425,11 @@ internal sealed record DanmakuMessage(
             string kind = ReadString(root, "kind");
             bool member = ReadFlag(root, "member");
             bool admin = ReadFlag(root, "admin");
-            string staff = ReadFlag(root, "staff") ? "staff" : ReadString(root, "staff");
+            // 站点的 staff 是**字符串角色**（owner / admin / moderator），不是布尔。
+            // 以前先按布尔读，读成功就把角色吞成占位串 "staff"，颜色只能靠兜底。
+            string staff = ReadString(root, "staff");
+            if (staff.Length == 0 && ReadFlag(root, "staff"))
+                staff = "staff";
             bool sponsor = ReadFlag(root, "sponsor");
 
             // AI 回复和系统公告不是"游客"：把游客显示关掉时，它们不该跟着消失。
