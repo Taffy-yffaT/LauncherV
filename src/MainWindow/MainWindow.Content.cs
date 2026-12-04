@@ -111,17 +111,34 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// 主界面副标题重算：没有瞬时提示时显示「构建版本 · 游戏路径 · 预热状态」三段
+    /// （构建见 <see cref="ComposeLaunchStatus"/>）。切换仓库 / 参数变化都会走到这里，
+    /// 于是瞬时提示（"游戏运行中" 之类）在这时让位给状态行，与以前"清掉提示"的语义一致。
+    /// </summary>
     private void UpdateLaunchHint()
     {
         if (LaunchHint is null || _launchLoadingScreenOpen || _inlineLaunchLoading)
             return;
-        SetLaunchHint(SelectedRepository is null ? _text.Get("chooseRepository") : null);
+        // 预检拦下来的提示要留到用户处理为止（_launchHintSticky），别被一次状态重算冲掉。
+        if (!_launchHintSticky)
+            _launchHintOverride = null;
+        RenderLaunchHint(_launchHintOverride ?? ComposeLaunchStatus());
     }
 
     private void SetLaunchHint(string? hint)
     {
-        LaunchHint.Text = hint ?? string.Empty;
-        LaunchHint.Visibility = string.IsNullOrWhiteSpace(hint) ? Visibility.Collapsed : Visibility.Visible;
+        _launchHintSticky = false;
+        _launchHintOverride = string.IsNullOrWhiteSpace(hint) ? null : hint;
+        RenderLaunchHint(_launchHintOverride ?? ComposeLaunchStatus());
+    }
+
+    /// <summary>像「先指定游戏目录」这种要等用户处理的提示：状态重算不会把它冲掉。</summary>
+    private void SetLaunchHintSticky(string hint)
+    {
+        _launchHintSticky = true;
+        _launchHintOverride = hint;
+        RenderLaunchHint(hint);
     }
 
     private static async Task<ImageSource?> DecodeImageAsync(byte[] data, int width)

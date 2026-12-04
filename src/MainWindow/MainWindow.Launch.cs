@@ -23,6 +23,24 @@ public sealed partial class MainWindow
     private LauncherJob? _launchJob;
     private DateTime? _launchFlowStartedAt;
 
+    /// <summary>
+    /// 瞬时 / 一次性提示（启动中、已取消、缺游戏目录…）：盖住三段状态行。
+    /// null 表示显示「构建版本 · 游戏路径 · 预热状态」，见 <see cref="ComposeLaunchStatus"/>。
+    /// </summary>
+    private string? _launchHintOverride;
+
+    /// <summary>
+    /// 这条提示要一直留着（预检拦下启动就是这么用的），别被下一次状态重算冲掉。
+    /// 换仓库或再点一次启动时才清。
+    /// </summary>
+    private bool _launchHintSticky;
+
+    /// <summary>本次会话日志写入自检的结果：false = 日志落不了盘，界面要明说（issue #43 第 5 条）。</summary>
+    private bool _launchLogBroken;
+
+    /// <summary>数据根 / 配置 / 部署清单这一组诊断只写一次，别每次刷状态都往日志里灌。</summary>
+    private bool _launchDiagnosticsLogged;
+
     // 端口回执一分多钟才来一行，计时不能靠它驱动：这里用独立秒表每秒刷新一次副标题。
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _stageTimer;
     private DateTime _stageStartedAt;
@@ -42,6 +60,7 @@ public sealed partial class MainWindow
 
     private void RefreshRepositoryList(bool deferPanelLoad)
     {
+        _launchHintSticky = false;   // 换了仓库/版本：上一次的预检提示不再适用
         var settings = LauncherRuntime.Settings;
         string? priorId = RepositoryPicker.SelectedRepository;
         if (priorId is null && settings.Ui.SelectedRepo.Length > 0)
@@ -356,9 +375,299 @@ public sealed partial class MainWindow
         return true;
     }
 
+    // ---------------------------------------------------------------- 启动前预检（issue #39 / #43）
+
     /// <summary>
-    /// 启动按钮是一条链：部署（未装 / 版本不一致）→ 编译着色器（开关打开且未编译）→ 启动。
-    /// 点击一次就跑完，界面上只看到按钮文案与进度在往前走。
+    /// 这条启动链路真的要外部游戏路径吗：看契约（version.json）里有没有引用
+    /// <c>{gameExe}</c> / <c>{gameDir}</c>，没有契约才回落到适配清单的参数模板。
+    /// 不需要外部游戏的端口不受预检影响 —— 那是「不该被要求配游戏目录」的那一半。
+    /// </summary>
+    private bool LaunchNeedsGamePath(string repo, string version, LauncherAdapter? adapter) =>
+        ContractNeedsGamePath(repo, version, adapter) ?? false;
+
+    /// <summary>
+    /// 契约 / 适配清单说这个端口要不要游戏路径。<c>null</c> = 两边都查不到（目录还没拉到、
+    /// 也不是适配清单里的仓库），此时无法判断 —— 状态行按"可能就是缺游戏目录"提示，
+    /// 但启动预检不会拿它去拦人。
+    /// </summary>
+    private bool? ContractNeedsGamePath(string repo, string version, LauncherAdapter? adapter)
+    {
+        if (version.Length > 0 && _repositoryCatalog?.Find(repo) is { } project)
+        {
+            RepositoryVersion? contract = project.Versions.FirstOrDefault(item =>
+                string.Equals(item.Name, version, StringComparison.OrdinalIgnoreCase));
+            if (contract is not null)
+                return LauncherVersionContract.NeedsGamePath(contract);
+        }
+        if (adapter is not null)
+            return AdapterNeedsGamePath(adapter);
+        return null;
+    }
+
+    /// <summary>适配清单里的参数模板 / 环境变量有没有引用游戏路径（契约缺失时的兜底）。</summary>
+    private static bool AdapterNeedsGamePath(LauncherAdapter? adapter)
+    {
+        if (adapter is null)
+            return false;
+
+        if (adapter.Launch is { } launch)
+        {
+            if (TemplateNeedsGamePath(launch.ArgsTemplate) || TemplateNeedsGamePath(launch.AlwaysArgs))
+                return true;
+            if (launch.Env.Values.Any(LauncherVersionContract.ReferencesGamePlaceholder))
+                return true;
+        }
+
+        if (adapter.Preload is { } preload)
+        {
+            if (TemplateNeedsGamePath(preload.ArgsTemplate))
+                return true;
+            if (preload.Env.Values.Any(LauncherVersionContract.ReferencesGamePlaceholder))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool TemplateNeedsGamePath(IEnumerable<LaunchTemplateItem> items)
+    {
+        foreach (LaunchTemplateItem item in items)
+        {
+            if (LauncherVersionContract.ReferencesGamePlaceholder(item.Literal)
+                || LauncherVersionContract.ReferencesGamePlaceholder(item.Value))
+                return true;
+            if (item.Args is { } nested && TemplateNeedsGamePath(nested))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 启动前预检游戏路径。缺失时只在界面上提示去「设置 → 游戏目录」并返回 false ——
+    /// 调用方据此直接结束这次启动，端口进程一个都不拉。
+    /// </summary>
+    private bool PreflightGamePath(LauncherJob job, string repo, LauncherAdapter? adapter)
+    {
+        var settings = LauncherRuntime.Settings;
+        string wanted = RepositoryPickerPanel.SelectedVersion;
+        string version = wanted.Length > 0
+            ? wanted
+            : LauncherRuntime.InstalledFor(repo)?.Version ?? string.Empty;
+
+        if (!LaunchNeedsGamePath(repo, version, adapter))
+        {
+            // 契约里没有 {gameExe}/{gameDir}：这个端口不需要外部游戏，不拿游戏目录去拦它。
+            job.Log("启动前预检：契约没有引用游戏路径，跳过游戏目录检查");
+            return true;
+        }
+
+        if (LauncherRuntime.GameReady())
+        {
+            job.Log($"启动前预检：游戏目录就绪 {settings.GameDir}");
+            return true;
+        }
+
+        bool empty = string.IsNullOrWhiteSpace(settings.GameDir);
+        string detail = empty
+            ? "未设置游戏目录"
+            : $"游戏目录里找不到游戏程序（gameDir={settings.GameDir}，gameExe={(settings.GameExe.Length > 0 ? settings.GameExe : LauncherScan.GameExeName)}）";
+        job.Log($"启动前预检未通过：{detail}；这份契约的启动参数引用了游戏路径，"
+                + "端口没有它就会在自己的目录里找游戏然后退出。请到「设置 → 游戏目录」里指定。", "error");
+        // 留在这里直到用户处理：状态行本身也会写「游戏目录未设置（设置 → 游戏目录）」，
+        // 这条只是把"你刚点的这一下为什么没动"当场说清楚。
+        SetLaunchHintSticky(_text.Get(empty ? "launchGameDirMissingHint" : "launchGameDirInvalidHint"));
+        return false;
+    }
+
+    /// <summary>
+    /// 启动前预检缓存目录：建出来并试写一个文件。失败时报完整路径 + 失败在创建还是写入，
+    /// 并提示可以改「着色器位置」（issue #39 建议 2 / #43 建议 2）。
+    /// </summary>
+    private async Task<bool> PreflightCacheDirAsync(LauncherJob job, string repo, InstalledPort installed)
+    {
+        var settings = LauncherRuntime.Settings;
+        RepositoryVersion? version = VersionFor(repo, installed.Version);
+        if (version is not null && !version.ShaderCache.Supported)
+        {
+            // 这个版本自己声明不用缓存：别为了一个用不到的目录拦住启动。
+            job.Log("启动前预检：该版本不使用着色器缓存，跳过缓存目录检查");
+            return true;
+        }
+
+        string cacheDir = LauncherPrecompile.PortCacheDir(settings, repo);
+        if (cacheDir.Length == 0)
+        {
+            job.Log("启动前预检：没有解析出缓存目录，跳过缓存目录检查", "warn");
+            return true;
+        }
+
+        job.Log($"启动前预检：试写缓存目录 {cacheDir}");
+        // 探一个可移动盘 / 网络盘上可能很慢，别卡住 UI 线程。
+        LauncherPrecompile.CacheProbeResult probe =
+            await Task.Run(() => LauncherPrecompile.EnsureCacheWritable(cacheDir), CancellationToken.None)
+                .ConfigureAwait(true);
+
+        if (probe.Ok)
+        {
+            job.Log($"启动前预检：缓存目录可写 {probe.Dir}");
+            return true;
+        }
+
+        string step = _text.Get(probe.Step == LauncherPrecompile.CacheProbeStep.Create
+            ? "launchCacheStepCreate"
+            : "launchCacheStepWrite");
+        string detail = string.Format(CultureInfo.CurrentCulture, _text.Get("launchCacheFailedFormat"),
+            probe.Dir, step, probe.Error);
+        // 能怎么办：说清可以改「着色器位置」，别让人以为只能去提权（issue #39 建议 2 / #43 建议 2）。
+        detail += "\n" + _text.Get("launchCacheHint");
+        // 只有真的低完整性 / 日志写不进去时才多这一句；正常环境下弹窗里就是那几行。
+        string context = DescribePermissionContext();
+        if (context.Length > 0)
+            detail += "\n" + context;
+
+        job.Log($"启动前预检未通过：着色器缓存{(probe.Step == LauncherPrecompile.CacheProbeStep.Create ? "创建" : "写入")}"
+                + $"失败 —— {probe.Dir}：{probe.Error}", "error");
+        job.Finish(LauncherJobState.Failed, null, detail);
+        await FailAsync(_text.Get("launchCacheFailedTitle"), detail).ConfigureAwait(true);
+        return false;
+    }
+
+    /// <summary>
+    /// 权限类失败的额外一句：低完整性 / 日志写不进去时，光说 Access is denied 谁也猜不到原因。
+    /// 正常 Medium/High 且日志正常时返回空串（界面不出现任何额外提示）。
+    /// </summary>
+    private string DescribePermissionContext()
+    {
+        var lines = new List<string>();
+        if (LauncherIntegrity.IsLow)
+            lines.Add(_text.Get("launchLowIntegrityHint"));
+        if (_launchLogBroken || LauncherLog.WriteBroken)
+            lines.Add(string.Format(CultureInfo.CurrentCulture, _text.Get("launchLogUnavailableFormat"),
+                LauncherLog.LogFilePath));
+        return string.Join("\n", lines);
+    }
+
+    // ---------------------------------------------------------------- 状态行与诊断（三段分开）
+
+    /// <summary>主界面副标题：构建版本 / 游戏路径 / 预热状态三段各自取值，谁都不替谁下结论。</summary>
+    private string ComposeLaunchStatus()
+    {
+        EnsureLaunchDiagnostics();
+        // 别的面板可能已经把仓库目录拉回来了：拿到就用，状态行才不会在"查不到契约"上含糊。
+        _repositoryCatalog ??= LauncherRuntime.RepositoryCatalog;
+
+        // 这两句与选没选仓库无关：低完整性 / 日志写不进去的时候，用户连仓库那一栏都可能是空的，
+        // 而偏偏这两种情况才是"点了就是不动"的真正原因。
+        var warnings = new List<string>();
+        if (LauncherIntegrity.IsLow)
+            warnings.Add(_text.Get("launchStatusLowIntegrity"));
+        if (_launchLogBroken || LauncherLog.WriteBroken)
+            warnings.Add(_text.Get("launchStatusLogBroken"));
+
+        string body = SelectedRepository is not { Length: > 0 } repo
+            ? _text.Get("chooseRepository")
+            : ComposeRepositoryStatus(repo);
+
+        return warnings.Count > 0 ? string.Join("\n", warnings) + "\n" + body : body;
+    }
+
+    /// <summary>选中仓库的三段状态：构建版本 · 游戏路径 · 预热状态。</summary>
+    private string ComposeRepositoryStatus(string repo)
+    {
+        var settings = LauncherRuntime.Settings;
+        var installed = LauncherRuntime.InstalledFor(repo);
+
+        string build = installed is null
+            ? _text.Get("launchStatusBuildMissing")
+            : string.Format(CultureInfo.CurrentCulture, _text.Get("launchStatusBuildFormat"), installed.Version);
+
+        string game = string.IsNullOrWhiteSpace(settings.GameDir)
+            ? _text.Get("launchStatusGameDirMissing")
+            : string.Format(CultureInfo.CurrentCulture, _text.Get("launchStatusGameDirFormat"), settings.GameDir);
+
+        return string.Join(" · ", build, game, DescribeShaderStatus(repo, installed));
+    }
+
+    /// <summary>
+    /// 预热状态。判定顺序：没部署 → 已就绪 → 启动预热已关 → 缺游戏目录被跳过 → 还没预热。
+    /// 「已就绪」只在 <see cref="ShadersReady"/> 为真时出现：预热被跳过时它不会成立。
+    /// </summary>
+    private string DescribeShaderStatus(string repo, InstalledPort? installed)
+    {
+        if (installed is null)
+            return _text.Get("launchStatusWarmNotDeployed");
+
+        var settings = LauncherRuntime.Settings;
+        if (ShadersReady(repo, installed.Version))
+            return _text.Get("launchShadersReady");
+        if (!settings.Precompile.OnLaunch)
+            return _text.Get("launchStatusWarmDisabled");
+        // 契约查得到就说实话（不需要游戏路径的端口不受影响），查不到时按"可能就是缺游戏目录"提示：
+        // 宁可少说一句「已就绪」，也不能把一句没兑现的完成状态给用户。
+        bool? needsGame = ContractNeedsGamePath(repo, installed.Version, LauncherRuntime.AdapterFor(repo));
+        if (!LauncherRuntime.GameReady() && needsGame != false)
+            return _text.Get("launchStatusWarmSkippedNoGame");
+        return _text.Get("launchStatusWarmPending");
+    }
+
+    /// <summary>把状态行写进按钮副标题；<paramref name="hint"/> 为 null 时用三段状态。</summary>
+    private void RenderLaunchHint(string? hint)
+    {
+        string text = hint ?? string.Empty;
+        if (LaunchHint.Text != text)
+            LaunchHint.Text = text;
+        LaunchHint.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+        // 按钮内容里的 TextBlock 在 UIA 树上不一定单独可读：同一句话挂到按钮的 HelpText 上，
+        // 屏幕阅读器与 UI 自动化都能取到（排查问题时也靠它取证）。
+        AutomationProperties.SetHelpText(LaunchButton, text);
+        ToolTipService.SetToolTip(LaunchButton, DescribeDiagnostics());
+    }
+
+    /// <summary>
+    /// 诊断信息（issue #39 建议 4 / #43 建议 6）：当前进程实际用着哪一套目录。
+    /// 用户很容易把另一套数据目录里的版本当成「当前状态」，所以这三行必须在状态与日志里都出现。
+    /// </summary>
+    private static string DescribeDiagnostics() =>
+        $"数据根目录：{LauncherPaths.DataDir}\n"
+        + $"配置文件：{LauncherPaths.SettingsFile}\n"
+        + $"部署清单：{LauncherInstalledBuilds.StoreFile}";
+
+    /// <summary>本次会话第一次算状态时做一次：日志写入自检 + 把诊断与完整性级别写进日志。</summary>
+    private void EnsureLaunchDiagnostics()
+    {
+        if (_launchDiagnosticsLogged)
+            return;
+        _launchDiagnosticsLogged = true;
+
+        // 先自检：日志写不进去时，后面所有"失败要落盘"的话都无从谈起，界面必须知道这件事。
+        _launchLogBroken = !LauncherLog.VerifyWritable("启动器启动");
+        LauncherLog.Write("launch", $"{DescribeDiagnostics().Replace("\n", "；")}；{LauncherIntegrity.Describe()}");
+        if (_launchLogBroken)
+        {
+            // 这条写不进日志也不奇怪 —— 所以它同时会在状态行里出现（ComposeLaunchStatus）。
+            LauncherLog.Write("launch", $"日志写入失败：{LauncherLog.LastWriteFailure}");
+        }
+    }
+
+    /// <summary>每次启动都把这套诊断写进任务日志：拉起端口之后回头翻，能确认是哪一套目录在跑。</summary>
+    private void LogLaunchDiagnostics(LauncherJob job, string repo)
+    {
+        EnsureLaunchDiagnostics();
+        foreach (string line in DescribeDiagnostics().Split('\n'))
+            job.Log(line);
+        job.Log($"完整性：{LauncherIntegrity.Describe()}");
+        if (LauncherRuntime.Settings.GameDir.Length == 0)
+            job.Log("游戏目录：未设置（「设置 → 游戏目录」）", "warn");
+        else
+            job.Log($"游戏目录：{LauncherRuntime.Settings.GameDir}（游戏程序：{LauncherRuntime.GameExePath()}）");
+        job.Log($"选中仓库：{repo}（版本 {RepositoryPickerPanel.SelectedVersion}）");
+        if (_launchLogBroken || LauncherLog.WriteBroken)
+            job.Log($"日志写入失败：{LauncherLog.LastWriteFailure}（本次诊断可能只剩界面上的这几行）", "error");
+    }
+
+    /// <summary>
+    /// 启动按钮是一条链：预检（游戏路径 / 缓存）→ 部署（未装 / 版本不一致）→ 编译着色器
+    /// （开关打开且未编译）→ 启动。点击一次就跑完，界面上只看到按钮文案与进度在往前走。
     /// </summary>
     private async Task RunLaunchFlowAsync()
     {
@@ -403,6 +712,8 @@ public sealed partial class MainWindow
         _launchInFlight = true;
         _forceStoppedByUser = false;
         _launchFlowStartedAt = DateTime.UtcNow;
+        _launchHintSticky = false;   // 新的一次启动尝试：上一次的预检提示不再有效
+        _launchHintOverride = null;
         _seriesSRetryAttempted = false;
         _launchCancellation = new CancellationTokenSource();
         CancellationToken token = _launchCancellation.Token;
@@ -415,6 +726,15 @@ public sealed partial class MainWindow
         {
             // 契约来自目录接口：已安装的端口不会再走安装分支，这里单独补齐一次。
             await EnsureRepositoryCatalogAsync(token).ConfigureAwait(true);
+            LogLaunchDiagnostics(job, repo);
+
+            // 启动前预检游戏路径（issue #39 / #43）：只查这份契约真的用到的路径。
+            // 缺了当场提示去「设置 → 游戏目录」，绝不先把端口拉起来让它在终端里喊找不到游戏。
+            if (!PreflightGamePath(job, repo, adapter))
+            {
+                job.Finish(LauncherJobState.Failed, null, _launchHintOverride);
+                return;
+            }
 
             // 点下去之前先看清"这一步到底要做什么"：已装好、只是没编译，就走"只编译"。
             var installedBefore = LauncherRuntime.InstalledFor(repo);
@@ -434,6 +754,10 @@ public sealed partial class MainWindow
             if (installed is null)
                 return;
 
+            // 启动前预检缓存目录：建出来再试写一次，失败就带着完整路径说清是哪一步（issue #39 / #43）。
+            if (!await PreflightCacheDirAsync(job, repo, installed).ConfigureAwait(true))
+                return;
+
             if (needsCompile)
             {
                 if (!await CompileShadersAsync(job, adapter, settings, installed, token).ConfigureAwait(true))
@@ -447,7 +771,9 @@ public sealed partial class MainWindow
                 {
                     job.Finish(LauncherJobState.Done);
                     await ReturnFromLaunchLoadingAsync().ConfigureAwait(true);
-                    SetLaunchHint(_text.Get("launchShadersReady"));
+                    // 编译完不写死一句「着色器已就绪」：构建 / 游戏路径 / 预热三段一起给，
+                    // 缺游戏路径导致预热被跳过时，这里就不会再冒出「已就绪」（issue #43 第 4 条）。
+                    UpdateLaunchHint();
                     UpdateLaunchAvailability();
                     return;
                 }
@@ -762,14 +1088,8 @@ public sealed partial class MainWindow
         // 没有游戏目录就没法预热：契约里的 {gameDir} 会展开成空串，参数变成
         // `preload --all`，端口立刻报「no paths given and none configured」然后退出 0。
         // 那样既没预热、又会被当成「已完成」，用户看到的就是「一闪就显示可游玩」。
-        if (string.IsNullOrWhiteSpace(settings.GameDir))
-        {
-            job.Log("未设置游戏目录，跳过着色器预热（在「设置 → 游戏目录」里指定后会自动补上）", "warn");
-            UpdateStageCaption("未设置游戏目录，跳过着色器预热");
-            return true;
-        }
-
-        // 先用 version.json 的 shaderCache.precompile 契约；没有才回落到适配器。
+        // 只对**真的引用了游戏路径**的端口这么判：不需要外部游戏的端口照样预热，
+        // 不能因为用户没配游戏目录就把一件本来能做的事跳过（issue #39 复现步骤第 4 条）。
         RepositoryVersion? version = VersionFor(repo, installed.Version);
         PrecompilePlan? contract = null;
         if (version is not null && version.ShaderCache.Supported && version.ShaderCache.Precompile is not null)
@@ -778,6 +1098,20 @@ public sealed partial class MainWindow
                 out string contractError);
             if (contract is null && contractError.Length > 0)
                 job.Log("预编译契约不可用：" + contractError, "warn");
+        }
+
+        // 这份预编译契约到底要不要游戏路径：契约里写了 {gameExe}/{gameDir} 才需要。
+        // 拿不到契约（走适配器兜底）时按老规矩保守处理 —— 适配器模板里的占位符到这一步已经被
+        // 展开掉了，没法再判断一次。
+        bool warmupNeedsGame = contract is not null
+            ? version is not null && LauncherVersionContract.PrecompileNeedsGamePath(version)
+            : true;
+        if (warmupNeedsGame && !LauncherRuntime.GameReady())
+        {
+            job.Log("未设置游戏目录，跳过着色器预热（在「设置 → 游戏目录」里指定后会自动补上）", "warn");
+            UpdateStageCaption("未设置游戏目录，跳过着色器预热");
+            // 这里不能算「已就绪」：ShadersReady 保持 false，状态行因此显示「着色器未预热（缺游戏目录）」。
+            return true;
         }
 
         if (contract is null)
@@ -1131,6 +1465,11 @@ public sealed partial class MainWindow
     /// <summary>失败收尾：先收回加载动画，再弹应用内错误框（复制 / 关闭），最后回到默认按钮状态。</summary>
     private async Task FailAsync(string title, string detail)
     {
+        // 失败必须落盘（issue #39 建议 5 / #43 建议 5）：预编译退出、缓存不可写、启动计划缺失
+        // 这些以前只活在弹窗里，用户把窗口一关就什么都不剩。日志写不进去时
+        // LauncherLog 会把状态挂在 WriteBroken 上，界面照样会提示（ComposeLaunchStatus）。
+        LauncherLog.Write("launch",
+            $"失败：{title} —— {detail.Replace("\r", string.Empty).Replace("\n", " / ")}");
         await ReturnFromLaunchLoadingAsync().ConfigureAwait(true);
         SetLaunchHint(null);
         UpdateLaunchAvailability();

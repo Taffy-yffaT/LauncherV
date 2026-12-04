@@ -81,6 +81,86 @@ internal static class LauncherPrecompile
         return Path.Combine(baseDir, LauncherPaths.Slugify(repo.Replace('/', '-').Replace('\\', '-')));
     }
 
+    // ---------------------------------------------------------------- 缓存目录预检
+
+    /// <summary>缓存预检失败发生在哪一步：建目录，还是往目录里写文件。</summary>
+    internal enum CacheProbeStep
+    {
+        None = 0,
+        Create = 1,
+        Write = 2,
+    }
+
+    /// <summary>
+    /// 缓存放得下吗：<paramref name="Dir"/> 是完整路径（报错要原样给用户），
+    /// <paramref name="Step"/> 说清失败在创建还是写入，<paramref name="Error"/> 是原始异常文本。
+    /// </summary>
+    internal readonly record struct CacheProbeResult(bool Ok, string Dir, CacheProbeStep Step, string Error)
+    {
+        internal static CacheProbeResult Success(string dir) => new(true, dir, CacheProbeStep.None, string.Empty);
+    }
+
+    /// <summary>
+    /// 启动前把缓存目录建出来、再真的写一个文件进去（写完删掉）。
+    /// <para>
+    /// 为什么必须先试写：端口要到自己的启动链路里才创建这个目录，写不了的时候报的是
+    /// <c>Access to the path '…\home\cache' is denied.</c> —— 既看不出是哪个目录（路径太长被日志截断），
+    /// 也看不出是创建失败还是写入失败，用户只能猜（issue #39 / #43）。
+    /// </para>
+    /// <para>失败只回报，不抛：要不要拦住启动由调用方决定。</para>
+    /// </summary>
+    internal static CacheProbeResult EnsureCacheWritable(string cacheDir)
+    {
+        string full = SafeFullPath(cacheDir);
+        if (full.Length == 0)
+            return new CacheProbeResult(false, cacheDir, CacheProbeStep.Create, "缓存路径无效（无法规范化）");
+
+        try
+        {
+            Directory.CreateDirectory(full);
+        }
+        catch (Exception error) when (IsCacheProbeFailure(error))
+        {
+            return new CacheProbeResult(false, full, CacheProbeStep.Create, error.Message);
+        }
+
+        if (!Directory.Exists(full))
+            return new CacheProbeResult(false, full, CacheProbeStep.Create, "创建后目录仍不存在");
+
+        string probe = Path.Combine(full, $".launchervi-write-probe-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var stream = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                byte[] payload = System.Text.Encoding.UTF8.GetBytes("launcher vi cache probe");
+                stream.Write(payload, 0, payload.Length);
+                stream.Flush(true);
+            }
+        }
+        catch (Exception error) when (IsCacheProbeFailure(error))
+        {
+            return new CacheProbeResult(false, full, CacheProbeStep.Write, error.Message);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(probe))
+                    File.Delete(probe);
+            }
+            catch (Exception error) when (IsCacheProbeFailure(error))
+            {
+                // 试写文件删不掉只是留一个 0 字节垃圾，不影响结论。
+            }
+        }
+
+        return CacheProbeResult.Success(full);
+    }
+
+    private static bool IsCacheProbeFailure(Exception error) =>
+        error is IOException or UnauthorizedAccessException or System.Security.SecurityException
+            or NotSupportedException or ArgumentException;
+
     /// <summary>端口索引文件的完整路径；没有缓存根时返回空串。</summary>
     internal static string PipelineIndexPath(string cacheDir) =>
         cacheDir.Length == 0 ? string.Empty : Path.Combine(cacheDir, "pipelines", PipelineIndexFile);

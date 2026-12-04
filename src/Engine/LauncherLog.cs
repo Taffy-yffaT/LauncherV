@@ -55,14 +55,38 @@ internal static class LauncherLog
     private static bool _unavailable;
     private static bool _prepared;
     private static int _failures;
+    private static bool _selfCheckFailed;
+    private static string _lastFailure = string.Empty;
 
     /// <summary>本次会话开始的时间；滚动时写进历史分段头，也给面板标「本次会话」。</summary>
     internal static DateTime SessionStartedAt { get; private set; } = DateTime.Now;
 
-    internal static void Write(string area, string message)
+    /// <summary>
+    /// 日志写不进去了吗（主动自检失败，或连续失败到彻底放弃）。
+    /// <para>
+    /// 这是 issue #43 里「日志完全没有新内容」那一半的补救：盘写不进去时，日志本身
+    /// 没有任何地方能说出来，只能由界面主动问一句再提示用户。所以状态位留在这里，
+    /// 让启动流程与主界面都能读到。
+    /// </para>
+    /// </summary>
+    internal static bool WriteBroken => _unavailable || _selfCheckFailed;
+
+    /// <summary>最近一次写失败的原因（给界面/日志面板显示用）；没失败过是空串。</summary>
+    internal static string LastWriteFailure => _lastFailure;
+
+    /// <summary>这次写失败的具体路径（写不进去的那个文件），供提示里说清"哪一份写不了"。</summary>
+    internal static string LogFilePath => LauncherPaths.LogFile;
+
+    internal static void Write(string area, string message) => TryWrite(area, message);
+
+    /// <summary>
+    /// 写一行日志并**告诉调用方成不成**。失败一定不会抛（日志绝不拖垮启动器），
+    /// 但会记在 <see cref="WriteBroken"/> / <see cref="LastWriteFailure"/> 上。
+    /// </summary>
+    internal static bool TryWrite(string area, string message)
     {
         if (_unavailable)
-            return;
+            return false;
         string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{area}] {message}{Environment.NewLine}";
         lock (Gate)
         {
@@ -77,16 +101,33 @@ internal static class LauncherLog
                     RollCurrentToHistory(SessionStartedAt);
                 File.AppendAllText(LauncherPaths.LogFile, line, Utf8);
                 _failures = 0;
+                // 写进去了就说明日志现在是好的：之前那次自检失败（或临时占用）不再成立，
+                // 免得界面一直挂着一句"日志无法写入"。
+                _selfCheckFailed = false;
+                return true;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)
             {
                 // 日志永远不能把启动器拖下水。但一次 IOException 往往只是别人正握着文件
                 // （杀毒扫描、上一次进程还在收尾），立刻永久关掉会丢掉整个会话的诊断信息，
                 // 所以连续失败几次才放弃。
+                _lastFailure = $"{error.GetType().Name}: {error.Message}";
                 if (++_failures >= MaxConsecutiveFailures)
                     _unavailable = true;
+                return false;
             }
         }
+    }
+
+    /// <summary>
+    /// 主动自检：真写一行进日志文件，成功就把一行「自检通过」留在日志里。
+    /// 启动时调用一次，失败（权限 / 安装位置 / 盘写不了）就会被界面看见并提示。
+    /// </summary>
+    internal static bool VerifyWritable(string note)
+    {
+        bool ok = TryWrite("log", $"日志写入自检：{note}");
+        _selfCheckFailed = !ok;
+        return ok;
     }
 
     internal static void Write(string area, Exception error) => Write(area, error.ToString());
