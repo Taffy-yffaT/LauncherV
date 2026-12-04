@@ -1425,8 +1425,22 @@ public sealed partial class MainWindow
                 (line, level) => job.Log(line, level),
                 (text, percent) => DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (_inlineLaunchLoading || _launchLoadingScreenOpen)
+                    // 下载回调是在后台线程排进来的，轮到执行时这次启动可能已经被取消、
+                    // 加载层也已经拆掉了。这时候再去动加载状态就是拿空控件当活的用，
+                    // WinRT 那一侧会抛 0x8000FFFF（灾难性故障），进程直接没了。
+                    if (_closed || token.IsCancellationRequested)
+                        return;
+                    if (!_inlineLaunchLoading && !_launchLoadingScreenOpen)
+                        return;
+                    try
+                    {
                         SetGameLaunchLoadingStatus(text, percent);
+                    }
+                    catch (Exception error) when (error is InvalidOperationException
+                                                      or System.Runtime.InteropServices.COMException)
+                    {
+                        Engine.LauncherLog.Write("extras", $"更新下载进度失败（界面已收）：{error.GetType().Name} {error.Message}");
+                    }
                 }),
                 token).ConfigureAwait(true);
 
