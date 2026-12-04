@@ -1434,6 +1434,27 @@ public sealed partial class MainWindow
             string caption = Localized(extra.Downloading, _text.Get("extraDownloading"));
             StartStage(caption);
             SetGameLaunchLoadingStatus(caption, null);
+            if (Root.XamlRoot is { } xamlRoot)
+            {
+                var theme = LauncherDialogTheme.FromPalette(_palette,
+                    _appearance.WindowStyle == AppearanceWindowStyle.Windows11);
+                var dialog = LauncherDialog.Create(xamlRoot, theme,
+                    string.Format(CultureInfo.CurrentCulture, _text.Get("extraDownloadTitle"), extra.Id),
+                    LauncherDialog.Text(_text.Get("extraDownloadChoice"), theme),
+                    primaryButtonText: _text.Get("extraDownloadNow"),
+                    closeButtonText: _text.Get("extraDownloadSkip"),
+                    defaultButton: ContentDialogButton.Close);
+                using var dismiss = token.Register(() => DispatcherQueue.TryEnqueue(() => dialog.Hide()));
+                var choice = await dialog.ShowAsync();
+                token.ThrowIfCancellationRequested();
+                if (choice != ContentDialogResult.Primary)
+                {
+                    MarkExtraState(settings, repo, extra.Id, RepositoryExtras.FailureState());
+                    job.Log($"可选文件 {extra.Id}：用户选择继续，不等待下载", "info");
+                    continue;
+                }
+            }
+
             job.Log($"可选文件 {extra.Id}：{target} 里还没有 {extra.Marker}，开始安装 —— {DescribeExtra(extra)}");
 
             var outcome = await RepositoryExtras.EnsureAsync(extra, target, exe, installed.PortDir,

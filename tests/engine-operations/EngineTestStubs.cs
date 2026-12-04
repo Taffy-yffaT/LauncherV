@@ -3,6 +3,11 @@ using System.Text;
 
 namespace LauncherVI.Engine;
 
+internal static class LauncherHttpAccess
+{
+    internal static HttpClient Client { get; } = new(new HttpClientHandler { UseProxy = false });
+}
+
 internal readonly record struct ProcessResult(int ExitCode, string Output, string Error)
 {
     internal bool Ok => ExitCode == 0;

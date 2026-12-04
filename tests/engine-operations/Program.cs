@@ -1,9 +1,13 @@
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using LauncherVI.Engine;
 
-if (args.Length != 1 || !Path.IsPathFullyQualified(args[0]))
-    throw new ArgumentException("Pass an absolute temporary test directory on the project drive.");
+bool downloadsOnly = args.Length == 2 && args[1] == "--downloads-only";
+if ((args.Length != 1 && !downloadsOnly) || !Path.IsPathFullyQualified(args[0]))
+    throw new ArgumentException("Pass an absolute temporary test directory on the project drive [--downloads-only].");
 
 string root = Path.GetFullPath(args[0]);
 if (Directory.Exists(root))
@@ -21,6 +25,32 @@ void Check(bool condition, string name)
 
 try
 {
+    string download = Path.Combine(root, "optional.zip");
+    await ServeDownloadAsync(async url =>
+    {
+        try
+        {
+            await LauncherNet.DownloadAsync(url, download, 100, null, CancellationToken.None,
+                idleTimeout: TimeSpan.FromSeconds(1));
+            throw new InvalidOperationException("The stalled download completed.");
+        }
+        catch (IOException)
+        {
+            Check(!File.Exists(download) && await File.ReadAllTextAsync(download + ".part") == "ab",
+                "stalled downloads keep the received bytes without publishing an incomplete archive");
+        }
+    }, "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nab", stall: true);
+    await ServeDownloadAsync(async url =>
+    {
+        await LauncherNet.DownloadAsync(url, download, 100, null, CancellationToken.None,
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("abcd"u8)),
+            idleTimeout: TimeSpan.FromSeconds(2));
+        Check(await File.ReadAllTextAsync(download) == "abcd" && !File.Exists(download + ".part"),
+            "the next mirror resumes the partial archive and verifies it before publishing");
+    }, "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 2-3/4\r\nContent-Length: 2\r\n\r\ncd", expectedRange: "Range: bytes=2-");
+
+    if (downloadsOnly) return;
+
     string port = Path.Combine(root, "ports", "owner_repo");
     string executable = Path.Combine(port, "runtime", "game.exe");
     Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
@@ -144,4 +174,39 @@ try
 finally
 {
     LauncherPaths.DeleteTree(root);
+}
+
+static async Task ServeDownloadAsync(Func<string, Task> download, string response,
+    bool stall = false, string? expectedRange = null)
+{
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    var listener = new TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    Task server = RespondAsync();
+    try
+    {
+        await download($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/component.zip")
+            .WaitAsync(deadline.Token);
+        if (!stall) await server;
+    }
+    finally
+    {
+        deadline.Cancel();
+        listener.Stop();
+        try { await server; }
+        catch (OperationCanceledException) when (stall) { }
+    }
+
+    async Task RespondAsync()
+    {
+        using var connection = await listener.AcceptTcpClientAsync(deadline.Token);
+        await using var stream = connection.GetStream();
+        using var reader = new StreamReader(stream, leaveOpen: true);
+        bool matches = expectedRange is null;
+        while (await reader.ReadLineAsync(deadline.Token) is { Length: > 0 } line)
+            matches |= string.Equals(line, expectedRange, StringComparison.OrdinalIgnoreCase);
+        if (!matches) throw new InvalidOperationException("Missing expected resume Range.");
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(response), deadline.Token);
+        if (stall) await Task.Delay(Timeout.Infinite, deadline.Token);
+    }
 }
