@@ -128,6 +128,10 @@
                               SelectionMode="Single" IsItemClickEnabled="True"
                               ItemClick="List_ItemClick"
                               ContainerContentChanging="List_ContainerContentChanging"
+                              ScrollViewer.VerticalScrollBarVisibility="Visible"
+                              ScrollViewer.VerticalScrollMode="Enabled"
+                              ScrollViewer.IsVerticalRailEnabled="True"
+                              ScrollViewer.IsVerticalScrollChainingEnabled="False"
                               AutomationProperties.AutomationId="RepositoryList">
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">

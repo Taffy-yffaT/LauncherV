@@ -857,6 +857,18 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
                 if (inList)
                     args.Handled = true;
                 return;
+            // 列表一屏放不下十来个仓库，却没有翻页键：PageUp/PageDown/Home/End 以前完全没接，
+            // 一百多个仓库只能一格一格按方向键挪。这里按"一屏"移动选中项并滚到可见。
+            case Windows.System.VirtualKey.PageUp:
+            case Windows.System.VirtualKey.PageDown:
+            case Windows.System.VirtualKey.Home:
+            case Windows.System.VirtualKey.End:
+                if (inList)
+                {
+                    args.Handled = true;
+                    MoveSelectionByKey(args.Key);
+                }
+                return;
             case Windows.System.VirtualKey.Escape:
                 args.Handled = true;
                 // 搜索开着时 Esc 先收回搜索，再按一次才关面板。
@@ -969,6 +981,50 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
         if (List.SelectedIndex < 0)
             List.SelectedIndex = 0;
         DeferFocus(List, FocusState.Keyboard);
+    }
+
+    /// <summary>
+    /// PageUp / PageDown / Home / End：按「一屏能放几行」移动选中项，并把它滚进可见区。
+    /// 之前这几个键完全没人接，一百多个仓库只能一格一格按方向键。
+    /// </summary>
+    private void MoveSelectionByKey(Windows.System.VirtualKey key)
+    {
+        if (_items.Count == 0)
+            return;
+
+        int current = Math.Max(0, List.SelectedIndex);
+        int page = Math.Clamp(VisibleRowCount(), 3, 30);
+        int target = key switch
+        {
+            Windows.System.VirtualKey.Home => 0,
+            Windows.System.VirtualKey.End => _items.Count - 1,
+            Windows.System.VirtualKey.PageUp => current - page,
+            _ => current + page,
+        };
+        target = Math.Clamp(target, 0, _items.Count - 1);
+        if (target == current && key is Windows.System.VirtualKey.PageUp or Windows.System.VirtualKey.PageDown)
+            return;
+
+        List.SelectedIndex = target;
+        if (List.ContainerFromIndex(target) is not null)
+            List.ScrollIntoView(_items[target], ScrollIntoViewAlignment.Leading);
+        DeferFocus(List, FocusState.Keyboard);
+    }
+
+    /// <summary>一屏能放几行：拿实际可视高度除以一行的高度，算不出来就按 8 行。</summary>
+    private int VisibleRowCount()
+    {
+        try
+        {
+            double viewport = List.ActualHeight > 0 ? List.ActualHeight : 322;
+            if (List.ContainerFromIndex(0) is FrameworkElement first && first.ActualHeight > 1)
+                return (int)Math.Floor(viewport / first.ActualHeight);
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException)
+        {
+            // 容器还没生成，用默认值。
+        }
+        return 8;
     }
 
     /// <summary>
