@@ -566,33 +566,31 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// 启动按钮的副标题。**只放一行、只说必要信息**：
-    /// 构建版本是常态（用来看当前装的是哪一版），其余两段只在出问题时才追加。
-    /// 以前是三段全拼（构建 · 游戏目录 · 预热），路径一长就把按钮下面顶成两行，
-    /// 而绝大多数时候那两段都是"正常"，纯占地方。
+    /// 启动按钮的副标题。**非必要不显示**：正常情况下返回空串，按钮下面干干净净。
+    /// 只有三类内容值得占这行位置：
+    /// <list type="bullet">
+    /// <item>拦得住启动的问题（没配游戏目录）</item>
+    /// <item>用户主动关掉了启动预热（会影响体验，得让他知道）</item>
+    /// <item>正在跑任务时的进度/提示 —— 那条走 <see cref="RenderLaunchHint"/> 的 hint 参数，不在这里</item>
+    /// </list>
+    /// 构建版本号以前一直挂着，但它随时可在「关于」和仓库面板看到，属于"不必要"。
     /// </summary>
     private string ComposeRepositoryStatus(string repo)
     {
         var settings = LauncherRuntime.Settings;
         var installed = LauncherRuntime.InstalledFor(repo);
 
-        string build = installed is null
-            ? _text.Get("launchStatusBuildMissing")
-            : string.Format(CultureInfo.CurrentCulture, _text.Get("launchStatusBuildFormat"), installed.Version);
-
+        // 没部署：按钮本身就是「一键部署」，不需要再解释一句。
         if (installed is null)
-            return string.Join(" · ", build, _text.Get("launchStatusWarmNotDeployed"));
+            return string.Empty;
 
-        // 只有"拦得住启动"的问题才占这行位置：
-        // 缺游戏目录、安装位置受限（日志/缓存写不进去）——正常状态一个字都不加。
         var notes = new List<string>();
         if (string.IsNullOrWhiteSpace(settings.GameDir))
             notes.Add(_text.Get("launchStatusGameDirMissing"));
-        else if (installed is not null && !ShadersReady(repo, installed.Version) &&
-                 !settings.Precompile.OnLaunch)
+        if (!settings.Precompile.OnLaunch)
             notes.Add(_text.Get("launchStatusWarmDisabled"));
 
-        return notes.Count == 0 ? build : string.Join(" · ", build, string.Join(" · ", notes));
+        return string.Join(" · ", notes);
     }
 
     /// <summary>

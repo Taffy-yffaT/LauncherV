@@ -43,7 +43,9 @@ internal sealed record LauncherAppearanceSettings(AppearanceTheme Theme, Appeara
     ];
     internal static LauncherAppearanceSettings Defaults { get; } = new(AppearanceTheme.Dark,
         OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) ? AppearanceWindowStyle.Windows11 : AppearanceWindowStyle.Windows10,
-        AppearanceMaterial.Solid, AppearanceMotionEffects.Full, null, AppearanceAspectRatio.Ratio16x9,
+        // 材质默认云母（Mica）：纯色底在 Win11 上显得"没做好"，而云母是系统原生的；
+   // 极速动态效果会把生效材质强制成纯色，但**不改用户存的这个值**。
+   AppearanceMaterial.Mica, AppearanceMotionEffects.Full, null, AppearanceAspectRatio.Ratio16x9,
         AppearanceScaleMode.System, null, false, false, false, null, 100, false, DefaultPinnedSettingsPages, null);
 
     /// <summary>

@@ -20,6 +20,8 @@ internal sealed class LauncherPluginHost
     private readonly List<LoadedPlugin> _plugins = [];
     private readonly Dictionary<string, IPluginSettings> _settings = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _disabled = new(StringComparer.OrdinalIgnoreCase);
+    // 禁用列表文件这次启动前是否存在：不存在 = 首次运行，默认把所有插件关掉（见 DisableAllOnFirstRun）。
+    private bool _disabledListExisted;
     private readonly LauncherPluginServices _services;
     private bool _started;
 
@@ -45,7 +47,8 @@ internal sealed class LauncherPluginHost
         try
         {
             string path = DisabledListPath();
-            if (!File.Exists(path))
+            _disabledListExisted = File.Exists(path);
+            if (!_disabledListExisted)
                 return;
             using var stream = File.OpenRead(path);
             if (System.Text.Json.JsonSerializer.Deserialize<List<string>>(stream, PluginJson.Options) is { } ids)
@@ -342,6 +345,32 @@ internal sealed class LauncherPluginHost
             return;
         _started = true;
         ScanForNew();
+        DisableAllOnFirstRun();
+    }
+
+    /// <summary>
+    /// 首次启动把发现的插件全部关掉。
+    ///
+    /// 插件是"执行第三方代码"的能力，默认应该是**关着**的 —— 之前的默认是"装上就开"，
+    /// 结果第一次进启动器，首页凭空多出几个组件，用户并不知道它们从哪来。
+    /// 用「禁用列表文件是否存在」当判据：文件一旦写出来，之后就完全听用户的，
+    /// 他开了哪个就一直是开的，不会再被这里覆盖。
+    /// </summary>
+    private void DisableAllOnFirstRun()
+    {
+        if (_disabledListExisted || _plugins.Count == 0)
+            return;
+
+        foreach (var plugin in _plugins)
+        {
+            _disabled.Add(plugin.Manifest.Id);
+            plugin.UserDisabled = true;
+            plugin.Enabled = false;
+        }
+
+        SaveDisabledList();
+        LauncherLog.Write("plugins",
+            $"首次启动：{_plugins.Count} 个插件默认全部关闭（可在 设置 → 插件 里逐个开启）");
     }
 
     /// <summary>
