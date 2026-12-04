@@ -337,3 +337,75 @@ pwsh -File tools\sync-gtahub.ps1 -Action release -Version 0.2.0.2 -Label 0.2.0-a
 3. 装完版本角标显示发布标签（`0.2.0-alpha.2`），不是四段
 4. GitHub 与 gtahub 的 release 附件齐全（exe / zip / manifest）
 5. 群里公告的下载链接用 `LauncherVI-Setup-latest.exe`，不要贴带版本号的那条
+---
+
+## 11. 仓库维护：端口 EXE 发布到 Cloudflare R2
+
+这一节管的是**端口仓库**（`TrustNo1/Darner`、`ReTerryDavis/ReVIctory` 这些）的制品发布，
+和启动器自己的发版（第 10 节）是两条线。凭据不写进仓库文件：Cloudflare API token 从
+环境变量 `CLOUDFLARE_API_TOKEN` 取（本机在 `token.txt`），SSH 用
+`.server-access/port-tracker-vps-ed25519`。
+
+### 11.1 数据在哪
+
+| 东西 | 位置 |
+|---|---|
+| 线上索引 | `/srv/launcher-api/repos.json` |
+| 母版副本 | `/root/GTAVI WEB/launcher_repo/repos.json` |
+| 制品 | Cloudflare R2 桶 `launcher-assets`，公开域 `https://dl.ramirinko.top/<objectKey>` |
+| 对象键 | `<RepoDir>/<版本>/<文件名>` |
+| 站点 | `/opt/port-tracker/current`（`port-tracker.service`），`current` 是 `releases/` 里的软链；**目录改动按 mtime 自动重读，不用重启** |
+| 仓库里的 `data/launcher-catalog` | **旧快照，不能当线上真源** |
+
+两份 `repos.json` 必须同时改，改完回读。
+
+### 11.2 推包（不需要 S3 凭据，也不需要 wrangler）
+
+```powershell
+curl.exe -X PUT --upload-file <exe> `
+  -H "Authorization: Bearer $env:CLOUDFLARE_API_TOKEN" `
+  -H "Content-Type: application/octet-stream" `
+  -H "Content-Disposition: attachment; filename=<文件名>" `
+  -H "Cache-Control: public, max-age=31536000, immutable" `
+  "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT>/r2/buckets/launcher-assets/objects/<objectKey>"
+```
+
+- 返回的 `etag` 就是对象 MD5，和本地 `Get-FileHash -Algorithm MD5` 对上才算传好
+- 这四个头会存成对象元数据，**传完改不了，只能重传**
+- VPS 到 R2 的 S3 端点握手失败，别走 S3；从本机经 `7890` 代理传，实测 5 MB/s
+
+### 11.3 契约字段
+
+- 每个 `executable` 写 `storage: "r2"`、`objectKey`、`publicUrl`，`storagePath` 留着当回滚
+- `launch.arguments` 必须和二进制真实子命令一致：victory 系是
+  `run {gameDir}/game_scarlett_master.exe --execute`（**没有 `play`**），Darner 才有 `preload` / `play`
+- 环境变量前缀先对二进制 `strings` 实测（`VICTORY_*` / `JAXE_*` / `LEONIDA_*`），不要猜
+- **布尔开关别用 `type: "boolean"`**：Leonida 的读法是「值不等于 `0` 就算开」，`false` 也会被当成开。
+  改用 `select` + 选项 `["1","0"]`
+- `shaderCache.precompile.arguments` **不要写 `--jobs {jobs}`**：老启动器不会摘空占位符，
+  会剩一个裸 `--jobs`，clap 直接 exit 2
+- 想要管线预热：`launch.environment` 加 `<前缀>_PIPELINE_BOOK=1`，否则端口从不写
+  `known-pipelines.bin`，预热永远空转
+- 可选组件 `extras[].source` 让启动器代下（走它自己的代理 / 断点续传 / SHA-256），
+  `command` 保留做兜底；`sizeBytes` 要填真实值，它是上限核对
+
+### 11.4 发布后必验
+
+```powershell
+# 期望 302 指向 dl.ramirinko.top
+curl.exe -sS -o NUL -D - "https://console.vi.ramirinko.top/api/launcher/downloads/<assetId>"
+
+# 期望 206
+curl.exe -sS -r 0-65535 -o NUL "https://console.vi.ramirinko.top/api/launcher/downloads/<assetId>"
+```
+
+再整包下载一次，SHA-256 与目录登记值比对。
+
+### 11.5 坑
+
+- 另一个会话会用 `-contract` 后缀的备份重写 `repos.json`，刚写的字段会被抹掉；
+  **改完立刻回读**，必要时重铺
+- 图标只认 `https://vi.ramirinko.top/assets/repo-icons/<owner>.png`；给别的地址会回落到
+  头像接口并 404
+- 汉化只有带 `locales/` 的仓库能做（Darner）；victory 系（ReVIctory、VIda、Mandy、jaxe、foxhound）
+  没有 i18n，界面文字只能等上游
