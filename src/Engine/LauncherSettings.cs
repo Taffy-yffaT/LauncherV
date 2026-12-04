@@ -261,6 +261,7 @@ internal sealed class SaveSettings
     public int KeepBackups { get; set; } = 10;
     public string ActiveSlot { get; set; } = string.Empty;
     public Dictionary<string, string> ActiveSlots { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> PendingSlotSources { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public bool ApplyOnLaunch { get; set; }
 }
 
@@ -785,6 +786,8 @@ internal sealed class LauncherSettings
         Saves.KeepBackups = Math.Clamp(Saves.KeepBackups, 0, 200);
         Saves.ActiveSlot = Clean(Saves.ActiveSlot);
         Saves.ActiveSlots ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Saves.PendingSlotSources = new Dictionary<string, string>(
+            Saves.PendingSlotSources ?? [], StringComparer.OrdinalIgnoreCase);
 
         Clones ??= new Dictionary<string, CloneEntry>(StringComparer.OrdinalIgnoreCase);
         Installed ??= new Dictionary<string, InstalledPort>(StringComparer.OrdinalIgnoreCase);
@@ -846,7 +849,7 @@ internal static class LauncherSettingsStore
         return new LauncherSettings().Normalize();
     }
 
-    internal static void Save(LauncherSettings settings)
+    internal static bool Save(LauncherSettings settings)
     {
         lock (Gate)
         {
@@ -855,10 +858,12 @@ internal static class LauncherSettingsStore
             try
             {
                 LauncherPaths.WriteAllTextAtomic(LauncherPaths.SettingsFile, JsonSerializer.Serialize(settings, Json));
+                return true;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 LauncherLog.Write("settings", $"写入设置失败：{error.Message}");
+                return false;
             }
         }
     }

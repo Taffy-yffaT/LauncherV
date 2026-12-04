@@ -622,7 +622,9 @@ internal static class LauncherSaves
             if (settings.Saves.AutoBackup && Directory.Exists(target) && ListSlots(target).Count > 0)
             {
                 onProgress?.Invoke("正在备份当前存档…");
-                Backup(settings, target, "before-import");
+                var backup = Backup(settings, target, "before-import");
+                if (!backup.Ok)
+                    return backup;
             }
 
             onProgress?.Invoke($"正在导入 {slots.Count} 个存档…");
@@ -645,9 +647,8 @@ internal static class LauncherSaves
                         {
                             if (SlotPattern.IsMatch(entryName))
                                 replaced += 1;
-                            LauncherPaths.DeleteTree(destination);
                         }
-                        CopyTree(entryDir, destination);
+                        ReplaceSaveContainer(entryDir, destination);
                     }
                 }
             }
@@ -658,7 +659,8 @@ internal static class LauncherSaves
                 Imported = slots.Count,
                 Replaced = replaced,
                 SavesDir = target,
-                Slots = ListSlots(target),
+                Slots = ListSlots(target).Where(slot => slots.Any(imported =>
+                    imported.Id == slot.Id && imported.Provider == slot.Provider && imported.User == slot.User)).ToList(),
             };
         }
         finally
@@ -710,6 +712,35 @@ internal static class LauncherSaves
         {
             LauncherPaths.DeleteTree(stage);
         }
+    }
+
+    internal static SaveOperationResult? ApplyPendingSlot(LauncherSettings settings, string repo,
+        string targetSavesDir, Func<bool> persist)
+    {
+        var saves = settings.Saves;
+        bool hasRepoSlot = saves.ActiveSlots.TryGetValue(repo, out string? repoSlot) && !string.IsNullOrEmpty(repoSlot);
+        string key = hasRepoSlot ? repo : string.Empty;
+        string slot = hasRepoSlot ? repoSlot! : saves.ActiveSlot;
+        if (!saves.PendingSlotSources.TryGetValue(key, out string? source))
+            return null;
+        if (string.IsNullOrWhiteSpace(source) || !SlotPattern.IsMatch(slot))
+            return SaveOperationResult.Fail("待同步的存档路径或槽位无效，请重新选择存档。");
+
+        if (!string.Equals(CanonicalPath(source), CanonicalPath(targetSavesDir), StringComparison.OrdinalIgnoreCase)
+            && ListSlots(targetSavesDir).Any(candidate => string.Equals(candidate.Id, slot, StringComparison.OrdinalIgnoreCase)))
+        {
+            var backup = Backup(settings, targetSavesDir, "before-activate");
+            if (!backup.Ok)
+                return backup;
+        }
+        var result = EnsureSlotInSavesDir(source, targetSavesDir, slot);
+        if (!result.Ok)
+            return result;
+        saves.PendingSlotSources.Remove(key);
+        if (persist())
+            return result;
+        saves.PendingSlotSources[key] = source;
+        return SaveOperationResult.Fail("未能保存存档同步状态，请检查启动器数据目录后重试。");
     }
 
     /// <summary>
@@ -774,7 +805,7 @@ internal static class LauncherSaves
     /// </summary>
     internal static SaveOperationResult EnsureSlotInSavesDir(string sourceSavesDir, string targetSavesDir, string slotId)
     {
-        if (string.IsNullOrWhiteSpace(targetSavesDir) || string.IsNullOrWhiteSpace(slotId))
+        if (string.IsNullOrWhiteSpace(targetSavesDir) || !SlotPattern.IsMatch(slotId) || Path.GetFileName(slotId) != slotId)
             return SaveOperationResult.Fail("没有指定存档");
 
         string canonicalSource = CanonicalPath(sourceSavesDir);
@@ -789,14 +820,12 @@ internal static class LauncherSaves
                 foreach (string userDir in SafeDirectories(providerDir))
                 {
                     string sourceSlot = Path.Combine(userDir, slotId);
-                    if (!Directory.Exists(sourceSlot))
+                    if (HighestVersion(sourceSlot) is null)
                         continue;
 
                     string targetUser = Path.Combine(canonicalTarget, provider, Path.GetFileName(userDir));
                     string targetSlot = Path.Combine(targetUser, slotId);
-                    if (Directory.Exists(targetSlot))
-                        LauncherPaths.DeleteTree(targetSlot);
-                    CopyTree(sourceSlot, targetSlot);
+                    ReplaceSaveContainer(sourceSlot, targetSlot);
 
                     // 同步缺失的玩家与首启设置容器，避免游戏回到选择语言/初始设定界面。
                     foreach (string siblingDir in SafeDirectories(userDir))
@@ -806,14 +835,29 @@ internal static class LauncherSaves
                             continue;
                         string targetSibling = Path.Combine(targetUser, name);
                         if (!Directory.Exists(targetSibling))
-                            CopyTree(siblingDir, targetSibling);
+                            ReplaceSaveContainer(siblingDir, targetSibling);
                     }
                     return TouchSlot(canonicalTarget, slotId);
                 }
             }
+            return SaveOperationResult.Fail("在选中的来源目录找不到该存档槽。");
         }
 
         return TouchSlot(targetSavesDir, slotId);
+    }
+
+    private static void ReplaceSaveContainer(string source, string destination)
+    {
+        string staged = destination + ".incoming-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            LauncherPaths.CopyTree(source, staged);
+            LauncherPaths.ReplaceDirectory(staged, destination);
+        }
+        finally
+        {
+            LauncherPaths.DeleteTree(staged);
+        }
     }
 
     /// <summary>Restore a backup zip over the current saves, backing the current ones up first.</summary>

@@ -44,8 +44,7 @@ public sealed partial class LauncherRepositoryPane
 
     private void SaveSetActiveActionButton_Click(object sender, RoutedEventArgs args)
     {
-        if (_selectedSaveId.Length == 0
-            || string.Equals(ActiveSlotForCurrentRepo(), _selectedSaveId, StringComparison.OrdinalIgnoreCase))
+        if (_selectedSaveId.Length == 0)
             return;
         MarkActiveSlot(_selectedSaveRoot, _selectedSaveId);
     }
@@ -96,9 +95,10 @@ public sealed partial class LauncherRepositoryPane
     {
         bool has = _selectedSaveId.Length > 0;
         bool active = has && string.Equals(ActiveSlotForCurrentRepo(), _selectedSaveId, StringComparison.OrdinalIgnoreCase);
-        SaveSetActiveActionButton.Content = Get(active ? "savesActiveAction" : "savesSetActiveAction");
+        string action = Get(active ? "savesReapplyAction" : "savesSetActiveAction");
+        SaveSetActiveActionButton.Content = action;
         AutomationProperties.SetName(SaveRevealActionButton, Get("savesRevealAction"));
-        AutomationProperties.SetName(SaveSetActiveActionButton, Get(active ? "savesActiveAction" : "savesSetActiveAction"));
+        AutomationProperties.SetName(SaveSetActiveActionButton, action);
         AutomationProperties.SetName(SaveDeleteActionButton, Get("savesDeleteAction"));
     }
 
@@ -154,10 +154,9 @@ public sealed partial class LauncherRepositoryPane
             if (result.Ok && result.Slots.Count > 0)
             {
                 string active = ActiveSlotForCurrentRepo();
-                if (active.Length > 0 && result.Slots.Any(s => string.Equals(s.Id, active, StringComparison.OrdinalIgnoreCase)))
-                    LauncherSaves.TouchSlot(result.SavesDir, active);
-                else
-                    MarkActiveSlot(result.SavesDir, result.Slots[0].Id, refreshUi: false);
+                var imported = result.Slots.FirstOrDefault(s => string.Equals(s.Id, active, StringComparison.OrdinalIgnoreCase))
+                    ?? result.Slots[0];
+                MarkActiveSlot(result.SavesDir, imported.Id, refreshUi: false);
             }
             ShowSavesNoticeText(result.Ok
                 ? string.Format(Get("savesImportDone"), result.Imported)
@@ -240,7 +239,7 @@ public sealed partial class LauncherRepositoryPane
         }
     }
 
-    /// <summary>Mark a slot as the default loaded on launch and sync it into the active game saves dir.</summary>
+    /// <summary>Queue the selected source for the next launch, when the port's actual save root is known.</summary>
     internal void MarkActiveSlot(string sourceSavesDir, string slotId, bool refreshUi = true)
     {
         var settings = LauncherRuntime.Settings;
@@ -249,11 +248,7 @@ public sealed partial class LauncherRepositoryPane
         if (repo.Length > 0)
             settings.Saves.ActiveSlots[repo] = slotId;
 
-        string targetSavesDir = SavesDirNow();
-        if (targetSavesDir.Length > 0)
-            LauncherSaves.EnsureSlotInSavesDir(sourceSavesDir, targetSavesDir, slotId);
-        else
-            LauncherSaves.TouchSlot(sourceSavesDir, slotId);
+        settings.Saves.PendingSlotSources[repo] = sourceSavesDir;
 
         LauncherRuntime.Save();
         ShowSavesNoticeText(string.Format(Get("savesActiveDone"), slotId));
@@ -289,7 +284,11 @@ public sealed partial class LauncherRepositoryPane
                 foreach (string key in settings.Saves.ActiveSlots
                              .Where(pair => string.Equals(pair.Value, slotId, StringComparison.OrdinalIgnoreCase))
                              .Select(pair => pair.Key).ToList())
+                {
                     settings.Saves.ActiveSlots.Remove(key);
+                    settings.Saves.PendingSlotSources.Remove(key);
+                }
+                settings.Saves.PendingSlotSources.Remove(string.Empty);
                 LauncherRuntime.Save();
             }
             ShowSavesNotice("savesDeleteDone");

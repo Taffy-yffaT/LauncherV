@@ -8,6 +8,27 @@ internal static class LauncherHttpAccess
     internal static HttpClient Client { get; } = new(new HttpClientHandler { UseProxy = false });
 }
 
+internal static class LauncherLog
+{
+    internal static void Write(string category, string message) => Console.WriteLine($"[{category}] {message}");
+}
+
+internal sealed class LauncherSettings
+{
+    internal SaveSettings Saves { get; } = new();
+}
+
+internal sealed class SaveSettings
+{
+    internal string Dir { get; set; } = string.Empty;
+    internal string BackupDir { get; set; } = string.Empty;
+    internal bool AutoBackup { get; set; } = true;
+    internal int KeepBackups { get; set; } = 10;
+    internal string ActiveSlot { get; set; } = string.Empty;
+    internal Dictionary<string, string> ActiveSlots { get; } = new(StringComparer.OrdinalIgnoreCase);
+    internal Dictionary<string, string> PendingSlotSources { get; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
 internal readonly record struct ProcessResult(int ExitCode, string Output, string Error)
 {
     internal bool Ok => ExitCode == 0;

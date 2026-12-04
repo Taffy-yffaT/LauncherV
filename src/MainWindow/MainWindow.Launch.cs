@@ -861,23 +861,33 @@ public sealed partial class MainWindow
                 ? repoSlot
                 : settings.Saves.ActiveSlot;
             string runtimeSavesDir = LauncherSaves.ResolveRuntimeSavesDir(plan.Env, LauncherPaths.DataDir);
-            if (activeSlot.Length > 0 && runtimeSavesDir.Length > 0)
+            token.ThrowIfCancellationRequested();
+            var pendingSave = LauncherSaves.ApplyPendingSlot(settings, repo, runtimeSavesDir,
+                () => LauncherSettingsStore.Save(settings));
+            if (pendingSave is { Ok: false })
             {
-                string sourceSavesDir = runtimeSavesDir;
-                if (!LauncherSaves.ListSlots(runtimeSavesDir).Any(s => string.Equals(s.Id, activeSlot, StringComparison.OrdinalIgnoreCase)))
+                await FailAsync(_text.Get("launchFailedTitle"), pendingSave.Error ?? "同步存档失败")
+                    .ConfigureAwait(true);
+                return;
+            }
+            if (pendingSave is { Ok: true })
+                job.Log($"已从选中的来源同步存档：{activeSlot} → {runtimeSavesDir}");
+            else if (activeSlot.Length > 0 && runtimeSavesDir.Length > 0
+                     && !LauncherSaves.ListSlots(runtimeSavesDir).Any(s => string.Equals(s.Id, activeSlot, StringComparison.OrdinalIgnoreCase)))
+            {
+                // Older settings only stored a slot ID. Try the configured root before discovery
+                // when the game has no copy yet, and leave existing game progress alone.
+                var candidates = LauncherSaves.DiscoverRoots().Select(root => root.SavesDir)
+                    .Prepend(LauncherSaves.ResolveSavesDirFor(settings, repo));
+                foreach (string sourceSavesDir in candidates)
                 {
-                    foreach (var root in LauncherSaves.DiscoverRoots())
-                    {
-                        if (LauncherSaves.ListSlots(root.SavesDir).Any(s => string.Equals(s.Id, activeSlot, StringComparison.OrdinalIgnoreCase)))
-                        {
-                            sourceSavesDir = root.SavesDir;
-                            break;
-                        }
-                    }
+                    if (!LauncherSaves.ListSlots(sourceSavesDir).Any(s => string.Equals(s.Id, activeSlot, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                    var saveApplied = LauncherSaves.EnsureSlotInSavesDir(sourceSavesDir, runtimeSavesDir, activeSlot);
+                    if (saveApplied.Ok)
+                        job.Log($"已同步存档：{activeSlot} → {runtimeSavesDir}");
+                    break;
                 }
-                var saveApplied = LauncherSaves.EnsureSlotInSavesDir(sourceSavesDir, runtimeSavesDir, activeSlot);
-                if (saveApplied.Ok)
-                    job.Log($"已同步并激活存档：{activeSlot} → {runtimeSavesDir}");
             }
 
             // Capture the port's output so a refusal ("invalid value for --res", a missing

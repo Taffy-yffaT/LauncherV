@@ -72,9 +72,6 @@ Name: "{autodesktop}\Launcher VI"; Filename: "{app}\LauncherVI.exe"; WorkingDir:
 ; 先补运行时（缺什么装什么），再拉起启动器
 Filename: "{app}\LauncherVI.exe"; Description: "启动 Launcher VI"; Flags: nowait postinstall skipifsilent; Check: PrerequisitesReady
 
-[UninstallDelete]
-Type: filesandordirs; Name: "{app}"
-
 [Code]
 var
   RuntimeReady: Boolean;

@@ -294,8 +294,8 @@ async function createLauncherServer(options = {}) {
         if (request.method === 'PUT') {
           const match = etagRequired(); const input = await readJsonBody(request,MAX_CONFIG_BYTES);
           if (!input || Object.keys(input).join(',') !== 'repositories' || !Array.isArray(input.repositories)) throw new HttpError(400,'invalid_input','只允许 repositories 字段。');
-          try { const result = await store.save({ ...store.snapshot(), repositories:input.repositories },match);
-            await viStore.mutate(principal.id,'repositories:write',()=>{});
+          try { const result = await store.save({ ...store.snapshot(), repositories:input.repositories },match,
+              () => viStore.recordIntent(principal.id, 'repositories:write'));
             return sendJson(response,request,200,{ repositories: result.config.repositories },{ ETag:result.etag }); }
           catch(error) { if (error instanceof ConfigValidationError) return sendJson(response,request,400,{error:'invalid_config',issues:error.issues}); fail(error); }
         }

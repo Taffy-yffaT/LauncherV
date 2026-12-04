@@ -830,6 +830,14 @@ static byte[] BuildThemePackage(string id)
 string removalGameDir = Path.Combine(removalRoot, "game");
 Directory.CreateDirectory(removalGameDir);
 Check(LauncherPaths.DataDir == removalDataDir, "the check data dir points at the temp area");
+foreach (string unsafeRoot in new[] { AppContext.BaseDirectory, Path.Combine(AppContext.BaseDirectory, "user-data") })
+{
+    bool refused = false;
+    try { LauncherPaths.EnsureDataOutsideInstallation(unsafeRoot); }
+    catch (InvalidOperationException) { refused = true; }
+    Check(refused, "an update must not swap the active data directory out of the installation");
+}
+LauncherPaths.EnsureDataOutsideInstallation(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory) + "-data");
 
 string installDir = Path.Combine(removalGameDir, "repo", "owner_name", "20261203_1", "universal");
 string shaderDir = Path.Combine(removalDataDir, "cache", "per-port", "owner-name");

@@ -120,19 +120,36 @@ internal static class LauncherNet
 
         async Task<DownloadResult> DownloadResponseAsync()
         {
-            using var response = await SendAsync(request, cancellation, idleTimeout ?? TimeSpan.FromMinutes(5)).ConfigureAwait(false);
+            TimeSpan headerTimeout = idleTimeout ?? TimeSpan.FromMinutes(5);
+            using var rangeResponse = await SendAsync(request, cancellation, headerTimeout).ConfigureAwait(false);
+            bool rangeRejected = start > 0 && rangeResponse.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable;
+            if (rangeRejected && (maxBytes <= 0 || start <= maxBytes) && !string.IsNullOrWhiteSpace(expectedSha256)
+                && string.Equals(await Sha256Async(part, cancellation).ConfigureAwait(false),
+                    expectedSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                // A previous session may have finished receiving the file just before it was cancelled.
+                progress?.Report((start, start));
+                File.Move(part, destination, overwrite: true);
+                return new DownloadResult(destination, start);
+            }
+
+            using var freshRequest = rangeRejected ? new HttpRequestMessage(HttpMethod.Get, url) : null;
+            using var freshResponse = freshRequest is null ? null
+                : await SendAsync(freshRequest, cancellation, headerTimeout).ConfigureAwait(false);
+            var response = freshResponse ?? rangeResponse;
             if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.PartialContent))
                 throw new HttpRequestException($"下载失败 HTTP {(int)response.StatusCode}", null, response.StatusCode);
 
-            bool resuming = response.StatusCode == HttpStatusCode.PartialContent && start > 0;
-            if (response.StatusCode == HttpStatusCode.PartialContent
-                && (response.Content.Headers.ContentRange is not { From: { } offset, To: { } last, Length: { } size }
-                    || offset != start || last != size - 1))
-                throw new IOException("下载源返回的续传范围不正确。");
-
-            long total = response.Content.Headers.ContentLength is long length
-                ? length + (resuming ? start : 0)
-                : 0;
+            long requestedOffset = rangeRejected ? 0 : start;
+            long total = response.Content.Headers.ContentLength ?? 0;
+            bool resuming = response.StatusCode == HttpStatusCode.PartialContent && requestedOffset > 0;
+            if (response.StatusCode == HttpStatusCode.PartialContent)
+            {
+                if (response.Content.Headers.ContentRange is not { From: { } offset, To: { } last, Length: { } size }
+                    || offset != requestedOffset || last != size - 1)
+                    throw new IOException("下载源返回的续传范围不正确。");
+                total = size;
+            }
             if (total > maxBytes && maxBytes > 0)
                 throw new InvalidDataException($"发布包体积 {LauncherPaths.FormatBytes(total)} 超过上限 {LauncherPaths.FormatBytes(maxBytes)}");
 

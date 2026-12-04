@@ -12,7 +12,16 @@ string root = Path.Combine(Path.GetFullPath(args.Single()), Guid.NewGuid().ToStr
 Directory.CreateDirectory(root);
 try
 {
-    if (OperatingSystem.IsWindows()) await CheckParentExitAsync();
+    if (OperatingSystem.IsWindows())
+    {
+        await CheckParentExitAsync();
+        foreach (string name in new[] { "LauncherVI-0.2.0.2.zip", "LauncherVI-0.2.0-alpha.2.zip" })
+        {
+            var handoff = new UpdateHelperRequest(1, root, "0.2.0.1", primary.AbsoluteUri, "fixture", name, "1", "1");
+            Assert(UpdateHelperProtocol.Unprotect(UpdateHelperProtocol.Protect(handoff)).PackageFile == name,
+                "the helper accepts both current numeric filenames and legacy signed prerelease filenames");
+        }
+    }
     using RSA rsa = RSA.Create(2048);
     string publicKey = rsa.ExportSubjectPublicKeyInfoPem();
     byte[] zip = Archive("LauncherVI.exe");
