@@ -59,6 +59,12 @@ internal sealed class DanmakuStream : IDisposable
     /// <summary>一条公开弹幕。在后台线程上触发，订阅方自己投递到 UI 线程。</summary>
     internal event Action<DanmakuMessage>? Received;
 
+    /// <summary>
+    /// 一条 <c>event: like</c> 帧（别人点了赞 / 自己的点赞被广播回来）。
+    /// 同样在后台线程上触发，字段只有「哪条、现在几个赞」。
+    /// </summary>
+    internal event Action<DanmakuLikeCount>? LikeReceived;
+
     internal int ReceivedCount => Volatile.Read(ref _received);
 
     internal void Start()
@@ -211,12 +217,16 @@ internal sealed class DanmakuStream : IDisposable
 
         if (eventName is not null)
         {
-            // availability 是实时区总开关，其余命名事件（like / mute / remove / community-vote /
-            // ai-thinking / word-review）一期不处理：插件只负责"显示别人发的弹幕"。
+            // availability 是实时区总开关，like 交给动作层刷新计数；其余命名事件（mute / remove /
+            // community-vote / ai-thinking / word-review）不做：插件不负责管理台那套东西。
             if (eventName == "availability" && payload != _availability)
             {
                 _availability = payload;
                 _log.Info($"实时区状态：{payload}");
+            }
+            else if (eventName == "like")
+            {
+                RaiseLike(payload);
             }
             return false;
         }
@@ -249,6 +259,46 @@ internal sealed class DanmakuStream : IDisposable
         return true;
     }
 
+    /// <summary>处理一帧 <c>event: like</c>：站点推的是 <c>{ id, count }</c>。</summary>
+    private void RaiseLike(string payload)
+    {
+        Action<DanmakuLikeCount>? handler = LikeReceived;
+        if (handler is null)
+            return;
+
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(payload);
+            JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return;
+
+            string id = root.TryGetProperty("id", out JsonElement idValue) &&
+                        idValue.ValueKind == JsonValueKind.String
+                ? idValue.GetString() ?? string.Empty
+                : string.Empty;
+            if (id.Length == 0)
+                return;
+
+            int count = root.TryGetProperty("count", out JsonElement countValue) &&
+                        countValue.ValueKind == JsonValueKind.Number &&
+                        countValue.TryGetInt32(out int parsed)
+                ? parsed
+                : 0;
+
+            handler(new DanmakuLikeCount(id, Math.Max(0, count)));
+        }
+        catch (JsonException)
+        {
+            _log.Warn("点赞帧解析失败，已跳过");
+        }
+        catch (Exception error)
+        {
+            // 订阅方抛异常不能顺着读流线程走，否则会被当成网络错误触发重连。
+            _log.Error("点赞帧投递失败", error);
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -267,8 +317,20 @@ internal sealed class DanmakuStream : IDisposable
 }
 
 /// <summary>
-/// 一条公开弹幕。只保留画得出来的字段：站点协议里的 mentions / links / avatar / rankTags
-/// 一期不渲染，多解析一分就多一分"站点改字段"的风险。
+/// 一条公开弹幕（SSE 帧、<c>/recent</c>、<c>/history</c>、发送回执都是同一个结构）。
+///
+/// 画得出来的字段放主构造参数：Id / Text / Nickname / Color / IsGuest。
+/// 其余原样收下、不解读，交给动作层和 UI 自己决定要不要用：
+/// <list type="bullet">
+/// <item><see cref="Kind"/>：空 = 普通弹幕，<c>ai</c> = 哦鲸鲸的回复，<c>moderation</c> = 管理公告；</item>
+/// <item><see cref="ReplyTo"/>：这条回复的是哪条（AI 回复靠它挂到你的问题上）；</item>
+/// <item><see cref="Admin"/> / <see cref="Staff"/> / <see cref="Member"/> / <see cref="Sponsor"/>：身份标记；</item>
+/// <item><see cref="Uid"/>：站点账号 id（哦鲸鲸固定 0，游客没有这个字段）；</item>
+/// <item><see cref="Mentions"/> / <see cref="Likes"/> / <see cref="CreatedAt"/>：@ 关系、赞数、时间戳。</item>
+/// </list>
+///
+/// <b>为什么保留而不是丢弃</b>：站点改一个字段我们最多少画一点装饰，但如果连"这是 AI 回复"
+/// 都解析不出来，UI 就永远分不出它和普通弹幕。
 /// </summary>
 internal sealed record DanmakuMessage(
     string Id,
@@ -279,9 +341,59 @@ internal sealed record DanmakuMessage(
 {
     private const int MaxTextLength = 200;
     private const int MaxNicknameLength = 24;
+    private const int MaxMentions = 5;
+
+    private const string AiKind = "ai";
+    private const string ModerationKind = "moderation";
+    private const string AiColor = "ai-blue";
+
+    /// <summary>站点消息类型：空 = 普通弹幕，<c>ai</c> = 哦鲸鲸，<c>moderation</c> = 管理公告。</summary>
+    internal string Kind { get; init; } = string.Empty;
+
+    /// <summary>被回复那条的 id（<c>kind:"ai"</c> 的消息一定带它）。</summary>
+    internal string ReplyTo { get; init; } = string.Empty;
+
+    /// <summary>站点账号 id；没这个字段时是 -1（游客）。哦鲸鲸固定 0。</summary>
+    internal int Uid { get; init; } = -1;
+
+    internal bool Admin { get; init; }
+
+    /// <summary>staff 的值（<c>owner</c> / <c>admin</c> / <c>moderator</c>），不是标记时为空。</summary>
+    internal string Staff { get; init; } = string.Empty;
+
+    internal bool Member { get; init; }
+
+    internal bool Sponsor { get; init; }
+
+    /// <summary>服务器给的赞数；没有这个字段就是 0。</summary>
+    internal int Likes { get; init; }
+
+    /// <summary>被 @ 的人的 uid（站点在消息里放的是 <c>{uid,name}</c> 对象，这里只留 uid）。</summary>
+    internal IReadOnlyList<int> Mentions { get; init; } = [];
+
+    /// <summary>发布时间（ISO 8601 字符串，站点原样给的）。</summary>
+    internal string CreatedAt { get; init; } = string.Empty;
+
+    /// <summary>这是一条 AI 回复吗（宽松）：站点用 <c>kind:"ai"</c> 记号鲸鲸。</summary>
+    internal bool IsAi => string.Equals(Kind, AiKind, StringComparison.Ordinal);
+
+    /// <summary>这是一条管理公告吗。</summary>
+    internal bool IsModeration => string.Equals(Kind, ModerationKind, StringComparison.Ordinal);
 
     /// <summary>
-    /// 宽容解析：只认字符串 / 数字两种形态，任何一项不对就整条丢掉（记日志由调用方做）。
+    /// 「这是哦鲸鲸在回复某条弹幕」的判定，逐条对照站点 <c>isBotReply()</c>：
+    /// <c>kind === 'ai'</c> 且 <c>uid === 0</c> 且昵称是哦鲸鲸（简繁两体）且颜色 <c>ai-blue</c>
+    /// 且 <c>replyTo</c> 是字符串。比只认 <see cref="IsAi"/> 严一格 —— 只认 kind 会把
+    /// 「管理员伪造一个 kind:ai」也当成机器人，认全五个字段不会。
+    /// </summary>
+    internal bool IsAiReply =>
+        IsAi && Uid == 0 && ReplyTo.Length > 0 &&
+        string.Equals(Color, AiColor, StringComparison.Ordinal) &&
+        (Nickname == "哦鲸鲸" || Nickname == "哦鯨鯨");
+
+    /// <summary>
+    /// 宽容解析：只认字符串 / 数字两种形态，正文缺失就整条丢掉（记日志由调用方做）。
+    /// 身份与类型字段只做「认得出来就留」，认不出来就是默认值，绝不因此丢消息。
     /// </summary>
     internal static bool TryParse(string json, out DanmakuMessage? message)
     {
@@ -291,7 +403,7 @@ internal sealed record DanmakuMessage(
 
         try
         {
-            using var document = JsonDocument.Parse(json);
+            using JsonDocument document = JsonDocument.Parse(json);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
                 return false;
             JsonElement root = document.RootElement;
@@ -310,13 +422,28 @@ internal sealed record DanmakuMessage(
             if (id.Length == 0)
                 id = Guid.NewGuid().ToString("N");
 
+            string kind = ReadString(root, "kind");
             bool member = ReadFlag(root, "member");
             bool admin = ReadFlag(root, "admin");
-            bool staff = ReadFlag(root, "staff") || ReadString(root, "staff").Length > 0;
+            string staff = ReadFlag(root, "staff") ? "staff" : ReadString(root, "staff");
             bool sponsor = ReadFlag(root, "sponsor");
 
-            message = new DanmakuMessage(id, text, nickname, ReadString(root, "color"),
-                IsGuest: !member && !admin && !staff && !sponsor);
+            // AI 回复和系统公告不是"游客"：把游客显示关掉时，它们不该跟着消失。
+            bool guest = !member && !admin && staff.Length == 0 && !sponsor && kind.Length == 0;
+
+            message = new DanmakuMessage(id, text, nickname, ReadString(root, "color"), IsGuest: guest)
+            {
+                Kind = kind,
+                ReplyTo = ReadString(root, "replyTo"),
+                Uid = ReadInt(root, "uid", -1),
+                Admin = admin,
+                Staff = staff,
+                Member = member,
+                Sponsor = sponsor,
+                Likes = ReadInt(root, "likes", 0),
+                Mentions = ReadMentions(root),
+                CreatedAt = ReadString(root, "createdAt"),
+            };
             return true;
         }
         catch (JsonException)
@@ -333,6 +460,41 @@ internal sealed record DanmakuMessage(
         root.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? string.Empty
             : string.Empty;
+
+    private static int ReadInt(JsonElement root, string name, int fallback)
+    {
+        if (!root.TryGetProperty(name, out JsonElement value))
+            return fallback;
+        return value.ValueKind switch
+        {
+            JsonValueKind.Number when value.TryGetInt32(out int number) => number,
+            JsonValueKind.String when int.TryParse(value.GetString(), NumberStyles.Integer,
+                CultureInfo.InvariantCulture, out int parsed) => parsed,
+            _ => fallback,
+        };
+    }
+
+    /// <summary>@ 关系：站点发 <c>[{uid,name}]</c>，发送请求收 <c>[uid]</c>，两种都认。</summary>
+    private static IReadOnlyList<int> ReadMentions(JsonElement root)
+    {
+        if (!root.TryGetProperty("mentions", out JsonElement value) || value.ValueKind != JsonValueKind.Array)
+            return [];
+
+        var uids = new List<int>();
+        foreach (JsonElement entry in value.EnumerateArray())
+        {
+            if (entry.ValueKind == JsonValueKind.Number && entry.TryGetInt32(out int plain))
+                uids.Add(plain);
+            else if (entry.ValueKind == JsonValueKind.Object &&
+                     entry.TryGetProperty("uid", out JsonElement nested) &&
+                     nested.ValueKind == JsonValueKind.Number && nested.TryGetInt32(out int uid))
+                uids.Add(uid);
+
+            if (uids.Count >= MaxMentions)
+                break;
+        }
+        return uids;
+    }
 
     private static bool ReadFlag(JsonElement root, string name)
     {
@@ -360,6 +522,14 @@ internal sealed record DanmakuMessage(
     }
 
     public override string ToString() =>
-        string.Format(CultureInfo.InvariantCulture, "{0}（{1}）", Text, IsGuest ? "游客" : "成员");
+        string.Format(CultureInfo.InvariantCulture, "{0}（{1}）", Text,
+            IsAiReply ? "AI 回复" : IsGuest ? "游客" : "成员");
 }
+
+/// <summary>
+/// 一帧 <c>event: like</c>：哪条弹幕、当前赞数。站点只广播"变大了的那个值"，
+/// 调用方自己决定要不要接受（站点前端的规则是：比本地大才接受）。
+/// </summary>
+internal sealed record DanmakuLikeCount(string MessageId, int Count);
+
 
