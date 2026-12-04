@@ -31,7 +31,13 @@ public sealed partial class MainWindow
         var services = new LauncherPluginServices(() => _text.Language, () => GreetingText.Text);
         services.AttachLoadSampler(SampleMachineLoad);
 
-        _pluginHost = new LauncherPluginHost(services);
+        // 插件网络走连接设置里的代理，窗口状态走同一套最小化判定：两者都是「能力」，
+        // 在 Start() 之前就要挂上，否则插件在 Initialize 里读到的是空壳。
+        _pluginHost = new LauncherPluginHost(services)
+        {
+            Http = new PluginHttpAccess(),
+            Window = _hostWindowState,
+        };
         _pluginHost.CleanupRemoved();
         _pluginHost.Start();
         PreferencesPane.AttachPluginHost(_pluginHost);
@@ -42,9 +48,12 @@ public sealed partial class MainWindow
         {
             ApplyPluginSurface();
             ApplySurfaceShell();
+            ApplyPluginOverlays();
         };
 
+        InitializePluginOverlays();
         ApplyPluginSurface();
+        ApplyPluginOverlays();
         ApplySurfaceShell();
 
         LogPluginSummary();
@@ -69,6 +78,7 @@ public sealed partial class MainWindow
 
         LauncherLog.Write("plugins", $"热加载 {added.Count} 个插件");
         ApplyPluginSurface();
+        ApplyPluginOverlays();
         LogPluginSummary();
     }
 
@@ -247,7 +257,8 @@ public sealed partial class MainWindow
             return;
         int enabled = _pluginHost.Plugins.Count(plugin => plugin.Enabled);
         int surfaces = _pluginHost.SurfacePlugins().Count();
-        LauncherLog.Write("plugins", $"插件就绪：{enabled} 个已启用，{surfaces} 个提供界面");
+        int overlays = _pluginHost.OverlayPlugins().Count();
+        LauncherLog.Write("plugins", $"插件就绪：{enabled} 个已启用，{surfaces} 个提供界面，{overlays} 个提供浮层");
         foreach (var plugin in _pluginHost.Plugins.Where(plugin => !plugin.Enabled && plugin.Error.Length > 0))
             LauncherLog.Write("plugins", $"{plugin.Manifest.Id} 未启用：{plugin.Error}");
     }

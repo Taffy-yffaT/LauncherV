@@ -116,6 +116,10 @@ public sealed partial class MainWindow
         _themeSurfaceSuspended = suspended;
         ThemePlayback.SetWindowMinimized(suspended);
         ThemePlayback.SetSurfaceSuspended(suspended);
+        // 插件浮层要的「窗口有没有最小化」就取这一个判定：这里已经是全启动器唯一的权威
+        // 来源（Presenter.State + IsIconic 兜底），插件再自己 P/Invoke 一遍只会得出不一样的答案。
+        _hostWindowState.SetMinimized(suspended);
+        ApplyOverlayVisibility();
         Engine.LauncherLog.Write("theme",
             suspended
                 ? $"窗口最小化，已停止主题画布渲染（音乐继续）：{reason}"

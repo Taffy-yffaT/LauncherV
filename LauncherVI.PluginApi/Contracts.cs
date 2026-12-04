@@ -117,6 +117,15 @@ public interface IPluginHost
     ILauncherInfo Launcher { get; }
 
     /// <summary>
+    /// Network access that honours the player's 连接 settings (proxy / mirror). Plugin
+    /// traffic should go through this rather than a bare <c>HttpClient</c>.
+    /// </summary>
+    IHttpAccess Http { get; }
+
+    /// <summary>Whether the launcher window is in the foreground / minimised.</summary>
+    IHostWindowState Window { get; }
+
+    /// <summary>
     /// Asks the host to re-render this plugin's widgets. The host coalesces calls, so a
     /// timer that ticks every second is fine.
     /// </summary>
@@ -151,6 +160,19 @@ public interface IPluginSettings
 
     /// <summary>Writes the settings file immediately.</summary>
     void Save();
+}
+
+/// <summary>
+/// Optional: called after the player changed a value in the launcher's 插件 menu, so a
+/// running plugin can apply it without being switched off and on again.
+///
+/// A plugin that does not implement this still gets the new values — it just reads them on
+/// its next load (manifest edits and the menu write the same <c>settings.json</c>). The call
+/// arrives on the UI thread; keep it short, and do not throw (the host logs and continues).
+/// </summary>
+public interface IPluginSettingsObserver
+{
+    void OnSettingsChanged();
 }
 
 /// <summary>Read-only launcher data a plugin may render.</summary>

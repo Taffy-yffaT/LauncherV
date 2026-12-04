@@ -76,6 +76,8 @@
     <!-- 内置插件随主项目一起构建；只构建，不把它的输出当成程序集引用。 -->
     <ProjectReference Include="plugins/com.launcher.canvas/src/LauncherV.Canvas.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="plugins/com.launcher.danmaku/src/LauncherV.Danmaku.csproj"
+                      ReferenceOutputAssembly="false" Private="false" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer" Version="0.8.0" PrivateAssets="all" />
     <ProjectReference Include="InfoHost/LauncherVI.InfoHost.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="Updates/LauncherVI.Updates.csproj" />

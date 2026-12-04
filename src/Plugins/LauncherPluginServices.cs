@@ -211,6 +211,86 @@ internal sealed class PluginSurfaceContext : ISurfaceContext
     public IReadOnlyList<HostMovableElement> Movables => _movables();
 }
 
+/// <summary>
+/// The <see cref="IOverlayContext"/> an overlay plugin receives.
+///
+/// Differences from <see cref="PluginSurfaceContext"/> are deliberate: an overlay has no
+/// stage (it fills whatever the window gives it, and is told when that changes), and it has
+/// to be able to ask the host to make it clickable or to hide it without tearing it down.
+/// Both requests are handed back to the window, which owns the container.
+/// </summary>
+internal sealed class PluginOverlayContext : IOverlayContext
+{
+    private readonly Func<string, Brush> _brush;
+    private readonly Func<string, string> _text;
+    private double _width;
+    private double _height;
+
+    internal PluginOverlayContext(Func<string, Brush> brush, Func<string, string> text, string language,
+        ILauncherInfo launcher, IPluginSettings settings, IPluginLog log, string dataDirectory,
+        IHostWindowState window)
+    {
+        _brush = brush;
+        _text = text;
+        Language = language;
+        Launcher = launcher;
+        Settings = settings;
+        Log = log;
+        DataDirectory = dataDirectory;
+        Window = window;
+    }
+
+    /// <summary>Set by the window so pointer / visibility requests reach the container.</summary>
+    internal Action<bool>? HitTestRequested { get; init; }
+
+    internal Action<bool>? VisibleRequested { get; init; }
+
+    public Brush Brush(string key) => _brush(key);
+
+    public string Text(string key) => _text(key);
+
+    public string Language { get; }
+
+    public ILauncherInfo Launcher { get; }
+
+    public IPluginSettings Settings { get; }
+
+    public IPluginLog Log { get; }
+
+    public string DataDirectory { get; }
+
+    public double Width => _width;
+
+    public double Height => _height;
+
+    public IHostWindowState Window { get; }
+
+    public event EventHandler<OverlayGeometryChangedEventArgs>? GeometryChanged;
+
+    /// <summary>
+    /// 记录新的可用区域并通知插件。半像素以内的变化不通知：窗口拖动会连着来几十次
+    /// SizeChanged，每次都让插件清屏重排的话，画面会一直抖。
+    /// </summary>
+    internal void UpdateGeometry(double width, double height, double rasterScale)
+    {
+        if (Math.Abs(_width - width) < 0.5 && Math.Abs(_height - height) < 0.5)
+            return;
+
+        _width = width;
+        _height = height;
+        GeometryChanged?.Invoke(this, new OverlayGeometryChangedEventArgs
+        {
+            Width = width,
+            Height = height,
+            RasterScale = rasterScale,
+        });
+    }
+
+    public void SetHitTestVisible(bool visible) => HitTestRequested?.Invoke(visible);
+
+    public void SetOverlayVisible(bool visible) => VisibleRequested?.Invoke(visible);
+}
+
 /// <summary>The <see cref="IPluginHost"/> a plugin receives in Initialize.</summary>
 internal sealed class PluginHostFacade : IPluginHost
 {
@@ -232,6 +312,10 @@ internal sealed class PluginHostFacade : IPluginHost
     public IPluginLog Log { get; }
 
     public ILauncherInfo Launcher => _services.Snapshot();
+
+    public IHttpAccess Http => _owner.Http;
+
+    public IHostWindowState Window => _owner.Window;
 
     internal event EventHandler<string>? RefreshRequested;
 

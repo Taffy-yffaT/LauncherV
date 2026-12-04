@@ -32,6 +32,16 @@ internal sealed class LauncherPluginHost
         LoadPreferences();
     }
 
+    /// <summary>
+    /// Network access handed to every plugin, so plugin traffic obeys the player's 连接
+    /// settings. Assigned by the window before <see cref="Start"/>; plugins loaded without
+    /// it get a direct-connection fallback rather than a null.
+    /// </summary>
+    internal IHttpAccess Http { get; set; } = new PluginHttpAccess();
+
+    /// <summary>Window foreground / minimisation state handed to every plugin.</summary>
+    internal IHostWindowState Window { get; set; } = new HostWindowState();
+
     internal IReadOnlyList<LoadedPlugin> Plugins => _plugins;
 
     // ---- user-facing management -------------------------------------------------
@@ -138,6 +148,12 @@ internal sealed class LauncherPluginHost
     /// <summary>Preference key for "do not warn again before removing a plugin".</summary>
     internal const string SkipRemoveWarningKey = "skipRemoveWarning";
 
+    /// <summary>
+    /// Preference key recording that the player explicitly turned a plugin on or off.
+    /// A <c>defaultEnabled: false</c> plugin stays off until this says otherwise.
+    /// </summary>
+    private static string EnabledPreferenceKey(string pluginId) => $"plugin:{pluginId}:enabled";
+
     /// <summary>Preference key for the built-in home canvas being switched on.</summary>
     internal const string CanvasEnabledKey = "canvasEnabled";
 
@@ -155,6 +171,7 @@ internal sealed class LauncherPluginHost
 
         if (enabled)
         {
+            SetPreference(EnabledPreferenceKey(pluginId), true);
             if (_disabled.Remove(pluginId))
                 SaveDisabledList();
             if (plugin.Enabled) return true;
@@ -167,6 +184,7 @@ internal sealed class LauncherPluginHost
         }
 
         _disabled.Add(pluginId);
+        SetPreference(EnabledPreferenceKey(pluginId), false);
         SaveDisabledList();
         plugin.UserDisabled = true;
         plugin.Enabled = false;
@@ -460,6 +478,11 @@ internal sealed class LauncherPluginHost
 
         // A plugin the player switched off is remembered by id and never instantiated.
         if (initiallyDisabled) _disabled.Add(manifest.Id);
+        // 清单声明 defaultEnabled:false 的插件（联网 / 覆盖全窗的那种）装进去先关着，
+        // 由玩家在设置里自己打开；打开过的记录在 plugins-prefs.json，所以它不会
+        // 下一次启动又悄悄自己亮起来。
+        if (!manifest.DefaultEnabled && !GetPreference(EnabledPreferenceKey(manifest.Id), false))
+            _disabled.Add(manifest.Id);
         if (_disabled.Contains(manifest.Id))
         {
             loaded.UserDisabled = true;
@@ -527,6 +550,11 @@ internal sealed class LauncherPluginHost
                 loaded.Commands.AddRange(commandProvider.GetCommands());
             if (instance is ISurfaceProvider surfaceProvider)
                 loaded.SurfaceProvider = surfaceProvider;
+            if (instance is IOverlaySurfaceProvider overlayProvider)
+                loaded.OverlayProvider = overlayProvider;
+            if (manifest.Overlay && loaded.OverlayProvider is null)
+                LauncherLog.Write("plugins",
+                    $"{manifest.Id}：清单写着 overlay=true，但入口类型没有实现 IOverlaySurfaceProvider");
 
             instance.Initialize(new PluginHostFacade(manifest, _services, _settings, this));
             _plugins.Add(loaded);
@@ -551,9 +579,64 @@ internal sealed class LauncherPluginHost
         return created;
     }
 
+    /// <summary>
+    /// Tell one running plugin that its settings file changed.
+    ///
+    /// Only plugins that implement <see cref="IPluginSettingsObserver"/> hear about it; the
+    /// rest just read the new values next time they are loaded. Nothing here is allowed to
+    /// propagate: a plugin that throws while applying a setting must not take the settings
+    /// page (or the launcher) with it.
+    /// </summary>
+    internal void NotifySettingsChanged(string pluginId)
+    {
+        var plugin = FindPlugin(pluginId);
+        if (plugin is null || !plugin.Enabled || plugin.Instance is not IPluginSettingsObserver observer)
+            return;
+
+        try
+        {
+            observer.OnSettingsChanged();
+            LauncherLog.Write("plugins", $"{pluginId}：设置已更新并在运行中生效");
+        }
+        catch (Exception error)
+        {
+            LauncherLog.Write("plugins", $"{pluginId}：应用新设置失败 —— {error.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Unload and load one plugin again in place. This is the fallback for a plugin that
+    /// does not observe settings changes (and for a manifest edited by hand on disk): the
+    /// player gets the new behaviour without restarting the launcher.
+    /// </summary>
+    internal bool Reload(string pluginId)
+    {
+        var plugin = FindPlugin(pluginId);
+        if (plugin is null || !plugin.Enabled)
+            return false;
+
+        string folder = plugin.Folder;
+        plugin.ReleaseReferences();
+        _plugins.Remove(plugin);
+        LoadOne(folder);
+        return _plugins.Any(candidate => candidate.Enabled &&
+            string.Equals(candidate.Manifest.Id, pluginId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private LoadedPlugin? FindPlugin(string pluginId) =>
+        _plugins.FirstOrDefault(candidate =>
+            string.Equals(candidate.Manifest.Id, pluginId, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Enabled plugins that provide a live UI surface.</summary>
     internal IEnumerable<LoadedPlugin> SurfacePlugins() =>
         _plugins.Where(plugin => plugin.Enabled && plugin.SurfaceProvider is not null);
+
+    /// <summary>
+    /// Enabled plugins that draw an overlay above the home screen. Unlike surfaces these
+    /// stack — every one of them is mounted.
+    /// </summary>
+    internal IEnumerable<LoadedPlugin> OverlayPlugins() =>
+        _plugins.Where(plugin => plugin.Enabled && plugin.OverlayProvider is not null);
 
     /// <summary>Every widget contributed by a working plugin, already namespaced.</summary>
     internal IEnumerable<(LoadedPlugin Plugin, WidgetDescriptor Descriptor)> AllWidgets()
@@ -627,6 +710,9 @@ internal sealed class LoadedPlugin
     /// <summary>Set when the plugin is an <see cref="ISurfaceProvider"/>; built lazily.</summary>
     internal ISurfaceProvider? SurfaceProvider { get; set; }
 
+    /// <summary>Set when the plugin is an <see cref="IOverlaySurfaceProvider"/>; may coexist with a surface.</summary>
+    internal IOverlaySurfaceProvider? OverlayProvider { get; set; }
+
     /// <summary>
     /// Drop every reference into the plugin's load context so it can actually be
     /// unloaded: the instance, its contract objects and the delegates the canvas holds.
@@ -644,6 +730,7 @@ internal sealed class LoadedPlugin
 
         Instance = null;
         SurfaceProvider = null;
+        OverlayProvider = null;
         CodeWidgets.Clear();
         DeclarativeWidgets.Clear();
         Commands.Clear();

@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.IO;
+using LauncherVI.Plugins;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 
 namespace LauncherVI;
@@ -24,6 +26,7 @@ public sealed partial class PluginsPane : UserControl
     internal event EventHandler<string>? SoundRequested;
 
     private Func<string, string> _text = static key => key;
+    private LauncherText? _textSource;
     private LauncherPluginHost? _host;
     private bool _busy;
 
@@ -41,6 +44,7 @@ public sealed partial class PluginsPane : UserControl
 
     internal void ApplyLocalization(LauncherText text)
     {
+        _textSource = text;
         _text = text.Get;
         HeadingText.Text = _text("pluginsHeading");
         HintText.Text = _text("pluginsHint");
@@ -168,8 +172,7 @@ public sealed partial class PluginsPane : UserControl
             OnContent = string.Empty,
             OffContent = string.Empty,
             IsEnabled = !_busy,
-        };
-        AutomationProperties.SetName(toggle,
+        };        AutomationProperties.SetName(toggle,
             string.Format(CultureInfo.CurrentCulture, _text("pluginsToggle"), displayName));
         string pluginId = manifest.Id;
         toggle.Toggled += (_, _) =>
@@ -192,6 +195,7 @@ public sealed partial class PluginsPane : UserControl
             Refresh();
             PluginsChanged?.Invoke(this, EventArgs.Empty);
         };
+        actions.Children.Add(BuildMoreButton(plugin, displayName));
         actions.Children.Add(toggle);
 
         var remove = new Button
@@ -236,23 +240,369 @@ public sealed partial class PluginsPane : UserControl
         return card;
     }
 
-    private string DescribeState(LoadedPlugin plugin)
+    /// <summary>当前界面语言，用于选插件清单里的本地化标签。</summary>
+    private string UiLanguage => _textSource?.Language ?? "zh-CN";
+
+    /// <summary>
+    /// 插件行右侧的「⋯」。菜单内容全部由清单决定：
+    /// <list type="bullet">
+    /// <item>清单声明了 <c>settings</c> → 插件自己的表单；</item>
+    /// <item>没有声明 → 只有通用项（打开目录 / 启停 / 重新加载），不显示空表单。</item>
+    /// </list>
+    /// 停用的插件也会实例化不出对象，所以表单只读清单、不碰插件代码。
+    /// </summary>
+    private Button BuildMoreButton(LoadedPlugin plugin, string displayName)
     {
+        var button = new Button
+        {
+            Content = new FontIcon
+            {
+                Glyph = "\uE712",
+                FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                FontSize = 15,
+            },
+            Width = 34,
+            Height = 30,
+            MinWidth = 0,
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(0),
+            Background = _softBrush,
+            Foreground = _accentBrush,
+            IsEnabled = !_busy,
+        };
+        AutomationProperties.SetAutomationId(button, "PluginsMoreButton");
+        AutomationProperties.SetName(button,
+            string.Format(CultureInfo.CurrentCulture, _text("pluginsMore"), displayName));
+
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        // 每次打开都重建：设置值可能被手改过 settings.json，缓存表单会显示旧值。
+        flyout.Opening += (_, _) => flyout.Content = BuildMoreMenu(plugin, displayName);
+        // 弹出层不在主可视树上，打开后补一次圆角扫描（agent.md 第 2 节）。
+        flyout.Opened += (_, _) => LauncherCornerStyle.Sweep(flyout.Content as DependencyObject);
+        button.Flyout = flyout;
+        button.Click += (_, _) => SoundRequested?.Invoke(this, "selected");
+        return button;
+    }
+
+    private FrameworkElement BuildMoreMenu(LoadedPlugin plugin, string displayName)
+    {
+        var panel = new StackPanel
+        {
+            Spacing = 8,
+            MinWidth = 264,
+            MaxWidth = 340,
+        };
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = displayName,
+            FontSize = 13,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = _textBrush,
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        var section = plugin.Manifest.Settings;
+        var fields = section?.UsableFields() ?? [];
+        string heading = section?.TitleFor(UiLanguage) ?? string.Empty;
+        panel.Children.Add(new TextBlock
+        {
+            Text = heading.Length > 0 ? heading : _text("pluginsSettings"),
+            FontSize = 11,
+            Foreground = _mutedBrush,
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        var saved = new TextBlock
+        {
+            Text = string.Empty,
+            FontSize = 11,
+            Foreground = _accentBrush,
+            TextWrapping = TextWrapping.Wrap,
+        };
+
+        if (fields.Count == 0)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = _text("pluginsSettingsEmpty"),
+                FontSize = 12,
+                Foreground = _mutedBrush,
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+        else
+        {
+            foreach (var field in fields)
+                panel.Children.Add(BuildSettingRow(plugin, field, saved));
+            panel.Children.Add(saved);
+        }
+
+        panel.Children.Add(new Border
+        {
+            Height = 1,
+            Background = _lineBrush,
+            Margin = new Thickness(0, 2, 0, 2),
+        });
+
+        panel.Children.Add(BuildMenuAction(_text("pluginsOpenFolder"), () => OpenPluginFolder(plugin)));
+
+        bool enabled = plugin.Enabled;
+        panel.Children.Add(BuildMenuAction(
+            enabled ? _text("pluginsDisableAction") : _text("pluginsEnableAction"),
+            () => TogglePlugin(plugin, !enabled)));
+
+        // 没有实现 IPluginSettingsObserver 的插件（以及在磁盘上手改过清单的插件）
+        // 靠这一项拿到新值，同样不需要重启启动器。
+        panel.Children.Add(BuildMenuAction(_text("pluginsReload"), () => ReloadPlugin(plugin)));
+
+        LauncherCornerStyle.Sweep(panel);
+        return panel;
+    }
+
+    private Button BuildMenuAction(string label, Action action)
+    {
+        var button = new Button
+        {
+            Content = label,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            MinHeight = 30,
+            Padding = new Thickness(10, 4, 10, 4),
+            FontSize = 12,
+            BorderThickness = new Thickness(0),
+            Background = _softBrush,
+            Foreground = _accentBrush,
+        };
+        button.Click += (_, _) =>
+        {
+            SoundRequested?.Invoke(this, "selected");
+            try
+            {
+                action();
+            }
+            catch (Exception error)
+            {
+                StatusText.Text = error.Message;
+            }
+        };
+        return button;
+    }
+
+    private void OpenPluginFolder(LoadedPlugin plugin)
+    {
+        string folder = plugin.Folder;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            Engine.LauncherPaths.RevealInExplorer(folder);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = error.Message;
+        }
+    }
+
+    private void TogglePlugin(LoadedPlugin plugin, bool enabled)
+    {
+        if (_host is null)
+            return;
+        SoundRequested?.Invoke(this, "toggle");
+        StatusText.Text = _host.SetEnabled(plugin.Manifest.Id, enabled)
+            ? (enabled ? _text("pluginsEnabled") : _text("pluginsDisabled"))
+            : _text("pluginsToggleFailed");
+        Refresh();
+        PluginsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ReloadPlugin(LoadedPlugin plugin)
+    {
+        if (_host is null)
+            return;
+        bool ok = _host.Reload(plugin.Manifest.Id);
+        StatusText.Text = ok ? _text("pluginsReloaded") : _text("pluginsToggleFailed");
+        Refresh();
+        if (ok)
+            PluginsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>一行：标签 + 控件（+ 提示）。控件直接写 <c>settings.json</c>，没有确认按钮。</summary>
+    private FrameworkElement BuildSettingRow(LoadedPlugin plugin, PluginSettingDefinition field, TextBlock status)
+    {
+        string language = UiLanguage;
+        string current = _host?.SettingsFor(plugin.Manifest.Id).Get(field.Key, field.DefaultText())
+                         ?? field.DefaultText();
+
+        var stack = new StackPanel { Spacing = 4 };
+        stack.Children.Add(new TextBlock
+        {
+            Text = field.LabelFor(language),
+            FontSize = 12,
+            Foreground = _textBrush,
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        stack.Children.Add(BuildSettingControl(plugin, field, current, status, language));
+
+        string hint = field.HintFor(language);
+        if (hint.Length > 0)
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = hint,
+                FontSize = 11,
+                Foreground = _mutedBrush,
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+        return stack;
+    }
+
+    private FrameworkElement BuildSettingControl(LoadedPlugin plugin, PluginSettingDefinition field,
+        string current, TextBlock status, string language)
+    {
+        string automationId = $"PluginSetting_{plugin.Manifest.Id}_{field.Key}";
+        bool usable = !_busy;
+
+        switch (field.NormalizedType)
+        {
+            case PluginSettingTypes.Bool:
+            {
+                var toggle = new ToggleSwitch
+                {
+                    IsOn = string.Equals(current, "true", StringComparison.OrdinalIgnoreCase),
+                    OnContent = string.Empty,
+                    OffContent = string.Empty,
+                    MinWidth = 0,
+                    IsEnabled = usable,
+                };
+                AutomationProperties.SetAutomationId(toggle, automationId);
+                toggle.Toggled += (_, _) =>
+                    WriteSetting(plugin, field, toggle.IsOn ? "true" : "false", status);
+                return toggle;
+            }
+
+            case PluginSettingTypes.Number:
+            {
+                double value = double.TryParse(current, NumberStyles.Float, CultureInfo.InvariantCulture,
+                    out double parsed) ? parsed : 0;
+                var box = new NumberBox
+                {
+                    MinWidth = 150,
+                    IsEnabled = usable,
+                    SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
+                    SmallChange = field.Step is { } step && step > 0 ? step : 1,
+                };
+                // 清单写反了上下限（min > max）就当没写，免得 NumberBox 抛。
+                if (field.Min is { } min && (field.Max is not { } maxEdge || min <= maxEdge))
+                    box.Minimum = min;
+                if (field.Max is { } max)
+                    box.Maximum = max;
+                box.Value = Math.Clamp(value, box.Minimum, box.Maximum);
+                AutomationProperties.SetAutomationId(box, automationId);
+                box.ValueChanged += (_, args) =>
+                {
+                    if (double.IsNaN(args.NewValue))
+                        return;
+                    WriteSetting(plugin, field, args.NewValue.ToString("0.###", CultureInfo.InvariantCulture), status);
+                };
+                return box;
+            }
+
+            case PluginSettingTypes.Enum:
+            {
+                var combo = new ComboBox { MinWidth = 170, IsEnabled = usable };
+                AutomationProperties.SetAutomationId(combo, automationId);
+                int selected = -1;
+                int index = 0;
+                foreach (var option in field.Options ?? [])
+                {
+                    if (option is null)
+                        continue;
+                    combo.Items.Add(new ComboBoxItem { Content = option.LabelFor(language), Tag = option.Value });
+                    if (selected < 0 && string.Equals(option.Value, current, StringComparison.Ordinal))
+                        selected = index;
+                    index++;
+                }
+                if (selected < 0 && combo.Items.Count > 0)
+                {
+                    // 存着的值不在清单里（插件升级/手改）：照样显示出来，别悄悄改成第一项。
+                    combo.Items.Insert(0, new ComboBoxItem { Content = current, Tag = current });
+                    selected = 0;
+                }
+                combo.SelectedIndex = selected;
+                combo.SelectionChanged += (_, _) =>
+                {
+                    if (combo.SelectedItem is ComboBoxItem { Tag: string value })
+                        WriteSetting(plugin, field, value, status);
+                };
+                return combo;
+            }
+
+            default:
+            {
+                var text = new TextBox
+                {
+                    Text = current,
+                    MinWidth = 190,
+                    IsEnabled = usable,
+                    TextWrapping = TextWrapping.Wrap,
+                };
+                AutomationProperties.SetAutomationId(text, automationId);
+                text.LostFocus += (_, _) => WriteSetting(plugin, field, text.Text, status);
+                return text;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 写一个值：存盘 → 通知插件 → 在菜单里回一行「已保存」。
+    /// 插件没实现 <c>IPluginSettingsObserver</c> 时，通知是空操作，新值在下次加载时生效。
+    /// </summary>
+    private void WriteSetting(LoadedPlugin plugin, PluginSettingDefinition field, string value, TextBlock status)
+    {
+        if (_host is null)
+            return;
+        try
+        {
+            var store = _host.SettingsFor(plugin.Manifest.Id);
+            store.Set(field.Key, value);
+            store.Save();
+            _host.NotifySettingsChanged(plugin.Manifest.Id);
+            status.Text = _text("pluginsSettingsSaved");
+            status.Foreground = _accentBrush;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            status.Text = error.Message;
+            status.Foreground = _mutedBrush;
+        }
+    }
+
+    private string DescribeState(LoadedPlugin plugin)    {
+        // 类型标签独立于启停状态：一个默认关闭的浮层插件，列表里也得看得出它是浮层，
+        // 而不是只写一句「已停用」。停用的插件不会被实例化，所以类型只有清单说得出来。
+        bool overlay = plugin.OverlayProvider is not null || plugin.Manifest.Overlay;
+        string type = overlay ? _text("pluginsStateOverlay")
+            : plugin.SurfaceProvider is not null ? _text("pluginsStateSurface")
+            : string.Empty;
+
+        string state;
         if (plugin.UserDisabled)
-            return _text("pluginsStateDisabled");
-        if (!plugin.Enabled)
-            return plugin.Error.Length > 0
+            state = _text("pluginsStateDisabled");
+        else if (!plugin.Enabled)
+            state = plugin.Error.Length > 0
                 ? string.Format(CultureInfo.CurrentCulture, _text("pluginsStateFailed"), plugin.Error)
                 : _text("pluginsStateInactive");
+        else if (type.Length > 0)
+            // An enabled surface / overlay contributes an interface, not widgets — saying
+            // "0 widgets" would read like something failed.
+            state = type;
+        else
+            state = string.Format(CultureInfo.CurrentCulture, _text("pluginsStateActive"),
+                plugin.CodeWidgets.Count + plugin.DeclarativeWidgets.Count, plugin.Commands.Count);
 
-        // A surface plugin contributes an interface, not widgets — saying "0 widgets"
-        // would read like something failed.
-        if (plugin.SurfaceProvider is not null)
-            return _text("pluginsStateSurface");
-
-        int widgets = plugin.CodeWidgets.Count + plugin.DeclarativeWidgets.Count;
-        return string.Format(CultureInfo.CurrentCulture, _text("pluginsStateActive"),
-            widgets, plugin.Commands.Count);
+        return type.Length > 0 && state != type ? $"{state} · {type}" : state;
     }
 
     /// <summary>

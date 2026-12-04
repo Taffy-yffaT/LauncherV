@@ -479,5 +479,13 @@
         </Grid>
         <!-- The player has its own viewport; the launcher shell can fade and resize independently. -->
         <local:LauncherThemePlayback x:Name="ThemePlayback" Grid.Row="1" Canvas.ZIndex="20" />
+        <!--
+          插件浮层（弹幕这类盖在整窗上的东西）。层级高于主题播放层，低于不占地方；
+          鼠标默认穿透，只有插件明确要点击时才打开（见 MainWindow.Overlay.cs）。
+        -->
+        <Canvas x:Name="PluginOverlayHost" Grid.Row="1" Canvas.ZIndex="25"
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                IsHitTestVisible="False" Visibility="Collapsed"
+                AutomationProperties.AutomationId="PluginOverlayHost" />
     </Grid>
 </Window>
