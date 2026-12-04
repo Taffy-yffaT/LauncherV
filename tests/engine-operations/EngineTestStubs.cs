@@ -16,6 +16,9 @@ internal static class LauncherLog
 internal sealed class LauncherSettings
 {
     internal SaveSettings Saves { get; } = new();
+
+    // LauncherSaves 现在也会扫游戏目录（PR #47），桩里得有这个字段。
+    internal string GameDir { get; set; } = string.Empty;
 }
 
 internal sealed class SaveSettings
