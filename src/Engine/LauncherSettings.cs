@@ -301,28 +301,79 @@ internal sealed class LauncherSettings
     public Dictionary<string, string> SeenVersions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public LaunchStats Stats { get; set; } = new();
 
+    /// <summary>
+    /// 选过游戏目录了吗？只判「选没选」，不判目录里有没有游戏程序（那是
+    /// <see cref="LauncherRuntime.GameReady"/>）。设置页的禁用态与主界面按钮的三态都读这一个判断。
+    /// </summary>
+    [JsonIgnore]
+    internal bool HasGameDirectory => !string.IsNullOrWhiteSpace(GameDir);
+
+    /// <summary>仓库位置的默认值：游戏位置下的 repo 子目录。没选游戏目录就没有默认位置（空串）。</summary>
+    internal static string DefaultDeployRootFor(string? gameDir) =>
+        string.IsNullOrWhiteSpace(gameDir) ? string.Empty : Path.Combine(gameDir.Trim(), "repo");
+
+    /// <summary>着色器位置的默认值：游戏位置下的 cache 子目录。没选游戏目录就没有默认位置（空串）。</summary>
+    internal static string DefaultShaderRootFor(string? gameDir) =>
+        string.IsNullOrWhiteSpace(gameDir) ? string.Empty : Path.Combine(gameDir.Trim(), "cache");
+
     // 仓库位置：留空时默认放在游戏位置下的 repo 子目录；每个项目、每个版本再各自建子目录。
+    // 没选游戏目录时既没有"留空默认值"，也不回落到数据目录（<数据目录>\ports 在默认安装下就是
+    // C:\Users\…\AppData\Local\LauncherVI\ports）：还没定就是没有路径，落盘前由调用方拦下
+    // （LauncherDeploy 的绝对路径检查、RepositoryDownloader 的目录检查）。
     [JsonIgnore]
     internal string EffectivePortsDir => !string.IsNullOrWhiteSpace(DeployRoot)
         ? DeployRoot
-        : !string.IsNullOrWhiteSpace(GameDir) ? Path.Combine(GameDir, "repo") : LauncherPaths.DefaultPortsDir;
+        : DefaultDeployRootFor(GameDir);
 
-    // 着色器位置：留空时默认放在游戏位置下的 cache 子目录。
+    // 着色器位置：留空时默认放在游戏位置下的 cache 子目录；没选游戏目录时同样是空。
     // 注意这只是「用户填了什么/沿用的老位置」这一个层面的值：端口真正读写的缓存根由
     // LauncherPrecompile.PortCacheDir 决定（留空时是启动器数据目录下的私有根）。
     // 这里保留旧语义，是因为仓库管理页还要用它把老目录列出来给用户清。
     [JsonIgnore]
     internal string EffectiveShaderDir => !string.IsNullOrWhiteSpace(ShaderRoot)
         ? ShaderRoot
-        : !string.IsNullOrWhiteSpace(GameDir) ? Path.Combine(GameDir, "cache") : LauncherPaths.CacheDir;
+        : DefaultShaderRootFor(GameDir);
 
-    /// <summary>某个项目某个版本的仓库子目录（下载与安装都写在这里）。</summary>
-    internal string RepoDirFor(string repo, string version, string buildId) =>
-        Path.Combine(EffectivePortsDir, LauncherPaths.RepoSegment(repo), version, buildId);
+    /// <summary>
+    /// 选一个游戏目录：清空时只清目录与程序名（已经填过的存储位置不动，重选后照样沿用）；
+    /// 选了目录时把「仓库位置 / 着色器位置」里**还没设过**的那两项定位到游戏目录下的默认位置，
+    /// 用户手动改过的一律不覆盖。返回是否改动了存储位置（调用方据此决定要不要写盘/刷新）。
+    /// </summary>
+    internal bool SetGameDirectory(string? gameDir)
+    {
+        string cleaned = (gameDir ?? string.Empty).Trim();
+        GameDir = cleaned;
+        GameExe = cleaned.Length > 0 ? LauncherScan.GameExeName : string.Empty;
+        if (cleaned.Length == 0)
+            return false;
 
-    /// <summary>某个项目某个版本的着色器子目录。</summary>
-    internal string ShaderDirFor(string repo, string version) =>
-        Path.Combine(EffectiveShaderDir, LauncherPaths.RepoSegment(repo), version);
+        bool changed = false;
+        if (string.IsNullOrWhiteSpace(DeployRoot))
+        {
+            DeployRoot = DefaultDeployRootFor(cleaned);
+            changed = true;
+        }
+        if (string.IsNullOrWhiteSpace(ShaderRoot))
+        {
+            ShaderRoot = DefaultShaderRootFor(cleaned);
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>某个项目某个版本的仓库子目录（下载与安装都写在这里）；仓库位置没定时是空串。</summary>
+    internal string RepoDirFor(string repo, string version, string buildId)
+    {
+        string root = EffectivePortsDir;
+        return root.Length == 0 ? string.Empty : Path.Combine(root, LauncherPaths.RepoSegment(repo), version, buildId);
+    }
+
+    /// <summary>某个项目某个版本的着色器子目录；着色器位置没定时是空串。</summary>
+    internal string ShaderDirFor(string repo, string version)
+    {
+        string root = EffectiveShaderDir;
+        return root.Length == 0 ? string.Empty : Path.Combine(root, LauncherPaths.RepoSegment(repo), version);
+    }
 
     /// <summary>某个仓库的启动配置；没存过就返回空表，全部走 version.json 的默认值。</summary>
     internal IReadOnlyDictionary<string, string> LaunchProfileFor(string repo) =>

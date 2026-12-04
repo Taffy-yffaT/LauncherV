@@ -51,6 +51,11 @@ public sealed partial class MainWindow
     private const double VerifyBandEnd = 30;
     private const double ShaderBandEnd = 95;
 
+    /// <summary>闪电（MDL2/Fluent 同码位，E945）：这一步包含着色器编译。</summary>
+    private const string FlashGlyph = "\uE945";
+    /// <summary>文件夹（E8B7）：还没选游戏目录时按钮上就是这个图标，点它去选目录。</summary>
+    private const string FolderGlyph = "\uE8B7";
+
     /// <summary>
     /// Point the repository selector at the current catalogue choice and render that
     /// project's icon, name and status on the shell button. The list itself lives in
@@ -1721,10 +1726,13 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// 启动按钮的文案与小闪电：
-    /// 未选仓库 →「请选择仓库」；未部署 →「一键部署」；版本不一致 →「切换版本」；
-    /// 已部署且开关打开但还没编译 →「编译着色器」；其余 →「启动游戏」。
-    /// 闪电表示"这一步包含着色器编译"：部署 / 切换看开关，启动看缓存是否已编译完成。
+    /// 启动按钮的文案与图标。三种状态：
+    /// <list type="bullet">
+    /// <item>没选游戏目录 → 文件夹图标 +「选择游戏目录」（点了打开目录选择，不启动）</item>
+    /// <item>选了目录、没部署 →「一键部署」；版本不一致 →「切换版本」</item>
+    /// <item>已部署 →「编译着色器」/「启动游戏」</item>
+    /// </list>
+    /// 图标表示"这一步包含着色器编译"：部署 / 切换看开关，启动看缓存是否已编译完成。
     /// </summary>
     private void UpdateLaunchAvailability()
     {
@@ -1734,6 +1742,17 @@ public sealed partial class MainWindow
         // 这里再刷一次会把「编译着色器」之类的中间态写回去，看起来像流程断了。
         if (_launchInFlight)
             return;
+
+        // 没选游戏目录：这个按钮不负责启动，负责把目录选出来。判断只走 LauncherRuntime.HasGameDirectory。
+        if (!LauncherRuntime.HasGameDirectory)
+        {
+            LaunchButton.IsEnabled = true;
+            LaunchLabel.Text = _text.Get("launchChooseGameDir");
+            LaunchGlyph.Glyph = FolderGlyph;
+            LaunchGlyph.Visibility = Visibility.Visible;
+            AutomationProperties.SetName(LaunchButton, LaunchLabel.Text);
+            return;
+        }
 
         string? repo = SelectedRepository;
         var settings = LauncherRuntime.Settings;
@@ -1776,6 +1795,7 @@ public sealed partial class MainWindow
 
         LaunchButton.IsEnabled = true;
         LaunchLabel.Text = _text.Get(labelKey);
+        LaunchGlyph.Glyph = FlashGlyph;
         LaunchGlyph.Visibility = lightning ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(LaunchButton, LaunchLabel.Text);
     }

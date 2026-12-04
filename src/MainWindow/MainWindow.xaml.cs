@@ -773,6 +773,12 @@ public sealed partial class MainWindow : Window
         if (PreferencesPane.IsOpen)
             return;
         PlayThemeSound("selected");
+        // 没选游戏目录：这个按钮此刻写着「选择游戏目录」，先选目录，绝不进启动流程。
+        if (!LauncherRuntime.HasGameDirectory)
+        {
+            await ChooseGameDirectoryAsync();
+            return;
+        }
         await RunLaunchFlowAsync();
     }
 

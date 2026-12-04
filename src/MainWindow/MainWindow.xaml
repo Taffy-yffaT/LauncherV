@@ -386,9 +386,14 @@
                             </Button.Resources>
                             <Button.RenderTransform><ScaleTransform /></Button.RenderTransform>
                             <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <!-- 闪电 = 这一步包含着色器编译（部署/切换看开关，启动看缓存是否已编译完） -->
+                                <!-- 两种图标共用一个 FontIcon：
+                                     闪电 = 这一步包含着色器编译（部署/切换看开关，启动看缓存是否已编译完）；
+                                     文件夹 = 还没选游戏目录，这个按钮此刻是「选择游戏目录」。
+                                     字体栈按 agent.md 写全（Win11 Fluent / Win10 MDL2 由运行时覆盖）；
+                                     不带 Tag="KeepLegacyIconFont"：文件夹在两种字体里都是文件夹，不需要钉死。 -->
                                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                                     <FontIcon x:Name="LaunchGlyph" Glyph="&#xE945;" FontSize="15" Visibility="Collapsed"
+                                              FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                               AutomationProperties.AccessibilityView="Raw" />
                                     <TextBlock x:Name="LaunchLabel" FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Center"
                                                TextTrimming="CharacterEllipsis" MaxLines="1" />

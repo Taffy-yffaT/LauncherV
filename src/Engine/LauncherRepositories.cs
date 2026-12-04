@@ -879,6 +879,11 @@ internal sealed class RepositoryDownloader
     {
         if (!asset.IsUsable)
             throw new InvalidDataException("构建缺少可下载资产");
+        // 仓库位置没定（没选游戏目录、也没显式指定）时目录是空串：宁可在这里明确拒绝，
+        // 也不要让 Directory.CreateDirectory("") 抛一个用户看不懂的 ArgumentException。
+        // 这里抛 InvalidDataException，是因为所有调用方本来就捕获它（会显示成"下载失败：…"）。
+        if (!Path.IsPathFullyQualified(directory))
+            throw new InvalidDataException("仓库位置还没定：请先在设置里选择游戏目录");
         Directory.CreateDirectory(directory);
         string destination = Path.Combine(directory, asset.FileName);
         string part = destination + ".part";
