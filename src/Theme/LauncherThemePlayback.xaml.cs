@@ -1335,6 +1335,11 @@ public sealed partial class LauncherThemePlayback : UserControl
 
     private Task AnimateSurfaceAsync(bool opening, bool reduceMotion)
     {
+        // 这一层是整窗的 Grid，Background 是实色：**哪怕 Opacity=0 也照样吃指针**。
+        // 它 ZIndex 比主界面的仓库面板、参数浮层都高，所以只要它保留命中测试，
+        // 那几层就收不到滚轮和点击（表现为"列表滚不动、点了没反应"）。
+        // 只在真正播放（opening）时接指针，收起时立刻放行。
+        PlaybackRoot.IsHitTestVisible = opening;
         double from = PlaybackRoot.Opacity;
         StopSurfaceAnimation();
         double target = opening ? 1 : 0;

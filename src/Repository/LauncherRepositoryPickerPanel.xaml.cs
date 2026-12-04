@@ -106,6 +106,10 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
     public LauncherRepositoryPickerPanel()
     {
         InitializeComponent();
+        // 面板贴在窗口右下方，MaxHeight 写死 468 时，小窗口会把整张表撑破：
+        // 列表下半截既看不见也滚不到（用户实测"只能显示四个半"）。
+        // 这里按当前窗口高度算一次上限，剩下的交给列表行 * 内部滚动。
+        SizeChanged += (_, _) => FitSheetToWindow();
         SearchBox.TextChanged += SearchBox_TextChanged;
         SearchBox.KeyDown += SearchBox_KeyDown;
         AddHandler(KeyDownEvent, new KeyEventHandler(Panel_KeyDown), true);
@@ -224,6 +228,10 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
             FocusList();
         else
             DeferFocus(SearchToggle, FocusState.Programmatic);
+
+        // 打开后报一次滚动状态：报告「滚不动」时先看这一行。
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => LogListScrollState("面板打开"));
     }
 
     /// <summary>
@@ -1009,6 +1017,55 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
         if (List.ContainerFromIndex(target) is not null)
             List.ScrollIntoView(_items[target], ScrollIntoViewAlignment.Leading);
         DeferFocus(List, FocusState.Keyboard);
+    }
+
+    /// <summary>
+    /// 面板高度跟着窗口走：窗口矮的时候底边距收紧、面板上限压到可用高度，
+    /// 让列表自己变成"内部可滚动"而不是被窗口裁掉。
+    /// </summary>
+    private void FitSheetToWindow()
+    {
+        double height = ActualHeight;
+        if (height <= 0)
+            return;
+
+        // 底部原来固定留 88（给启动按钮让位）；窗口不够高时按比例缩，最少留 12。
+        double bottomGap = Math.Clamp(height * 0.18, 12, 88);
+        double maxHeight = Math.Max(180, height - bottomGap - 12);
+        Sheet.MaxHeight = maxHeight;
+        Sheet.Margin = new Thickness(0, 12, 22, bottomGap);
+    }
+
+    /// <summary>
+    /// 把列表的滚动状态写一行日志：条目数、可视高度、可滚动高度、滚动模式。
+    /// 「滚不动」这种报告，光看界面判断不了是没内容可滚、还是模式被禁用、还是事件没进来。
+    /// </summary>
+    private void LogListScrollState(string reason)
+    {
+        try
+        {
+            var scroller = FindScroller(List);
+            Engine.LauncherLog.Write("repository",
+                $"列表滚动（{reason}）：条目={_items.Count} 列表高={List.ActualHeight:0} " +
+                $"视口={scroller?.ViewportHeight:0} 可滚={scroller?.ScrollableHeight:0} " +
+                $"模式={scroller?.VerticalScrollMode} 偏移={scroller?.VerticalOffset:0}");
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException)
+        {
+        }
+    }
+
+    private static ScrollViewer? FindScroller(DependencyObject root)
+    {
+        if (root is ScrollViewer direct)
+            return direct;
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            if (FindScroller(VisualTreeHelper.GetChild(root, i)) is { } found)
+                return found;
+        }
+        return null;
     }
 
     /// <summary>一屏能放几行：拿实际可视高度除以一行的高度，算不出来就按 8 行。</summary>
