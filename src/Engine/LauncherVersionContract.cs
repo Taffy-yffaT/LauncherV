@@ -21,6 +21,16 @@ internal sealed class VersionContractContext
     internal string UserCacheDir { get; init; } = string.Empty;
     internal string RepoSlug { get; init; } = string.Empty;
 
+    /// <summary>
+    /// 预编译并行数（0 = 让端口自己决定）。契约里写 <c>{jobs}</c> 时用它。
+    /// 以前这里没有这个占位符，`--jobs {jobs}` 会被"清掉未知占位符"那条兜底吃成空串，
+    /// 命令行上只剩一个没有值的 <c>--jobs</c>，端口直接 exit 2。
+    /// </summary>
+    internal int Jobs { get; init; }
+
+    /// <summary>预编译模式（auto/used/all）。契约里写 <c>{mode}</c> 时用它。</summary>
+    internal string Mode { get; init; } = "auto";
+
     /// <summary>用户覆盖的设置值（key → 值）；没有覆盖时用版本声明的默认值。</summary>
     internal IReadOnlyDictionary<string, string> Overrides { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -47,6 +57,9 @@ internal static class LauncherVersionContract
         text = text.Replace("{dataDir}", context.DataDir, StringComparison.OrdinalIgnoreCase);
         text = text.Replace("{userCacheDir}", context.UserCacheDir, StringComparison.OrdinalIgnoreCase);
         text = text.Replace("{repoSlug}", context.RepoSlug, StringComparison.OrdinalIgnoreCase);
+        // 0 表示"让端口自己决定"：展开成空串，由 ExpandAll 把它前面的 --jobs 一起摘掉。
+        text = text.Replace("{jobs}", context.Jobs > 0 ? context.Jobs.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty, StringComparison.OrdinalIgnoreCase);
+        text = text.Replace("{mode}", context.Mode, StringComparison.OrdinalIgnoreCase);
 
         if (settings is { Count: > 0 })
         {
@@ -72,8 +85,19 @@ internal static class LauncherVersionContract
         foreach (string item in items)
         {
             string expanded = Expand(item, context, settings);
-            if (expanded.Length > 0 || item.Length == 0)
+            if (expanded.Length > 0)
+            {
                 result.Add(expanded);
+                continue;
+            }
+            if (item.Length == 0)
+                continue;
+            // 纯占位符展开成空串时，别把它前面的开关留在命令行上：
+            // `shaders {gameDir} --jobs {jobs}` 在 jobs=0 时会只剩一个没有值的
+            // `--jobs`，clap 直接 exit 2 —— 群友看到的就是「预编译进程退出(代码2)」。
+            bool purePlaceholder = System.Text.RegularExpressions.Regex.IsMatch(item, @"\A\{[A-Za-z:_\-\.]+\}\z");
+            if (purePlaceholder && result.Count > 0 && result[^1].StartsWith("--", StringComparison.Ordinal))
+                result.RemoveAt(result.Count - 1);
         }
         return result;
     }
