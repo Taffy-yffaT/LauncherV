@@ -14,6 +14,23 @@ namespace LauncherVI;
 
 public sealed partial class SettingsPane : UserControl
 {
+    /// <summary>转交插件宿主给「插件」页。</summary>
+    internal void AttachPluginHost(LauncherPluginHost host) => PluginsControl.AttachHost(host);
+
+    /// <summary>把「插件」页的状态变化冒泡给主窗口。</summary>
+    internal event EventHandler? PluginsChanged
+    {
+        add => PluginsControl.PluginsChanged += value;
+        remove => PluginsControl.PluginsChanged -= value;
+    }
+
+    /// <summary>「插件」页的音效请求，由主窗口统一播。</summary>
+    internal event EventHandler<string>? PluginsSoundRequested
+    {
+        add => PluginsControl.SoundRequested += value;
+        remove => PluginsControl.SoundRequested -= value;
+    }
+
     private bool _highContrast;
     private bool _accountPreferencesReady;
     private bool _accountPreferenceBusy;
@@ -94,15 +111,20 @@ public sealed partial class SettingsPane : UserControl
         // so the Up/Down and Tab order never disagrees with what the user sees.
         // 「仓库」分类已移除（仓库选择由主页的仓库按钮负责）；「更新」保留，排在「关于」上方。
         _categories = [GeneralButton, AccountButton, PersonalizationButton, ConnectionButton,
-            GameDirectoryButton, LaunchParamsButton, SavesButton, RepositoryButton, PrecompileButton, UpdatesButton, AboutButton];
+            GameDirectoryButton, LaunchParamsButton, SavesButton, RepositoryButton, PrecompileButton, UpdatesButton,
+            PluginsButton, AboutButton];
         _categoryMarkers = [GeneralMarker, AccountMarker, PersonalizationMarker, ConnectionMarker,
-            GameDirectoryMarker, LaunchParamsMarker, SavesMarker, RepositoryMarker, PrecompileMarker, UpdatesMarker, AboutMarker];
+            GameDirectoryMarker, LaunchParamsMarker, SavesMarker, RepositoryMarker, PrecompileMarker, UpdatesMarker,
+            PluginsMarker, AboutMarker];
         _categoryIcons = [GeneralIcon, AccountIcon, PersonalizationIcon, ConnectionIcon,
-            GameDirectoryIcon, LaunchParamsIcon, SavesIcon, RepositoryIcon, PrecompileIcon, UpdatesIcon, AboutIcon];
+            GameDirectoryIcon, LaunchParamsIcon, SavesIcon, RepositoryIcon, PrecompileIcon, UpdatesIcon,
+            PluginsIcon, AboutIcon];
         _categoryTexts = [GeneralText, AccountText, PersonalizationText, ConnectionText,
-            GameDirectoryText, LaunchParamsText, SavesText, RepositoryText, PrecompileText, UpdatesText, AboutText];
+            GameDirectoryText, LaunchParamsText, SavesText, RepositoryText, PrecompileText, UpdatesText,
+            PluginsText, AboutText];
         _categoryChevrons = [GeneralChevron, AccountChevron, PersonalizationChevron, ConnectionChevron,
-            GameDirectoryChevron, LaunchParamsChevron, SavesChevron, RepositoryChevron, PrecompileChevron, UpdatesChevron, AboutChevron];
+            GameDirectoryChevron, LaunchParamsChevron, SavesChevron, RepositoryChevron, PrecompileChevron, UpdatesChevron,
+            PluginsChevron, AboutChevron];
         foreach (var button in _categories)
             _focusFrost.Attach(button);
         _focusFrost.Attach(BackButton);
@@ -278,6 +300,7 @@ public sealed partial class SettingsPane : UserControl
         PrecompileControl.ApplyLocalization(text);
         ThemeStoreControl.ApplyLocalization(text);
         UpdateControl.ApplyLocalization(text);
+        PluginsControl.ApplyLocalization(text);
         // 主题包状态栏的占位文案可能在本地化之前就写进 UI，这里补翻一次（否则会露出 key）。
         if (ThemePackStatus.Tag is string themeStatusKey && themeStatusKey.Length > 0)
             ThemePackStatus.Text = text.Get(themeStatusKey);
@@ -297,6 +320,9 @@ public sealed partial class SettingsPane : UserControl
             (Brush)Resources["TextBrush"], (Brush)Resources["MutedBrush"],
             (Brush)Resources["AccentStrongBrush"], (Brush)Resources["AccentSoftBrush"]);
         UpdateControl.ApplyPalette((Brush)Resources["CardBrush"], (Brush)Resources["LineBrush"],
+            (Brush)Resources["TextBrush"], (Brush)Resources["MutedBrush"],
+            (Brush)Resources["AccentStrongBrush"], (Brush)Resources["AccentSoftBrush"]);
+        PluginsControl.ApplyPalette((Brush)Resources["CardBrush"], (Brush)Resources["LineBrush"],
             (Brush)Resources["TextBrush"], (Brush)Resources["MutedBrush"],
             (Brush)Resources["AccentStrongBrush"], (Brush)Resources["AccentSoftBrush"]);
         RepositorySettingsControl.ApplyPalette((Brush)Resources["CardBrush"], (Brush)Resources["LineBrush"],
@@ -1272,6 +1298,7 @@ public sealed partial class SettingsPane : UserControl
         bool launchParams = Is(LaunchParamsButton);
         bool precompile = Is(PrecompileButton);
         bool updates = Is(UpdatesButton);
+        bool plugins = Is(PluginsButton);
 
         AccountScrollViewer.Visibility = account ? Visibility.Visible : Visibility.Collapsed;
         GeneralSettingsScrollViewer.Visibility = general ? Visibility.Visible : Visibility.Collapsed;
@@ -1288,6 +1315,7 @@ public sealed partial class SettingsPane : UserControl
         LaunchParamsControl.Visibility = launchParams ? Visibility.Visible : Visibility.Collapsed;
         PrecompileControl.Visibility = precompile ? Visibility.Visible : Visibility.Collapsed;
         UpdateControl.Visibility = updates ? Visibility.Visible : Visibility.Collapsed;
+        PluginsControl.Visibility = plugins ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdateCategoryContent()

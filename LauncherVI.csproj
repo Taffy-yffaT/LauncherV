@@ -4,7 +4,7 @@
     <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <UseWinUI>true</UseWinUI>
-    <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;themepack/**;InfoHost/**;Updates/**;tests/**;bootstrap/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;themepack/**;InfoHost/**;Updates/**;tests/**;bootstrap/**;LauncherVI.PluginApi/**;plugins/**</DefaultItemExcludes>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
     <!-- 自己写 Main：缺 Windows App Runtime 时要先弹窗引导，而不是让 XAML 初始化直接崩。 -->
@@ -48,6 +48,10 @@
     <Page Remove="InfoHost/**/*.xaml" />
     <None Update="assets/launcher-vi.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="assets/themeplayer/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- 插件是可拖入的：plugins/ 下的一切随 exe 一起发布。源码目录和构建残留不属于插件。 -->
+    <None Include="plugins/**/*"
+          Exclude="plugins/**/src/**;plugins/**/bin/**;plugins/**/obj/**;plugins/**/runtimes/**;plugins/**/*.pri;plugins/**/*.pdb;plugins/**/Microsoft.Web.WebView2.*;plugins/**/Microsoft.Windows.SDK.NET.dll;plugins/**/WinRT.Runtime.dll"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!--
       The JSON payloads are embedded gzip-compressed. Shipping them as plain text
       made the assembly look like a script dropper to static heuristic scanners
@@ -65,6 +69,11 @@
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260710003" />
+    <!-- 插件契约。插件只引用这个程序集，不引用启动器。 -->
+    <ProjectReference Include="LauncherVI.PluginApi/LauncherVI.PluginApi.csproj" />
+    <!-- 内置插件随主项目一起构建；只构建，不把它的输出当成程序集引用。 -->
+    <ProjectReference Include="plugins/com.launcher.canvas/src/LauncherV.Canvas.csproj"
+                      ReferenceOutputAssembly="false" Private="false" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer" Version="0.8.0" PrivateAssets="all" />
     <ProjectReference Include="InfoHost/LauncherVI.InfoHost.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="Updates/LauncherVI.Updates.csproj" />

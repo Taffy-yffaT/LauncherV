@@ -395,6 +395,7 @@ public sealed partial class MainWindow
         // 一级进二级是「按下」（selected）；select 只留给同层移动选中项。
         PreferencesPane.EnterLevelSoundRequested += (_, _) => PlayThemeSound("selected");
         PreferencesPane.SliderProgressSoundRequested += (_, _) => PlayThemeSound("progress");
+        PreferencesPane.PluginsSoundRequested += (_, id) => PlayThemeSound(id);
         AttachThemeSoundKeyScope(Root);
         Root.Loaded += (_, _) => AttachThemeSoundHandlers();
     }

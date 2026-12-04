@@ -403,6 +403,7 @@ public sealed partial class MainWindow : Window
             RefreshRepositoryList();
             InitializeUpdateSupport();
             InitializePortUpdates();
+            InitializeHomeCanvas();
             StartIconPrefetch();
             _ = StartupStepAsync("greeting", RefreshGreetingPresenceAsync());
             _ = StartupStepAsync("account-session", RestoreAccountAsync());

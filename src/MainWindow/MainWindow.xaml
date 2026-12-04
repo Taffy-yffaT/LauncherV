@@ -207,6 +207,11 @@
                   SizeChanged="DashboardCardsViewport_SizeChanged" Loaded="DashboardCards_Loaded">
               <Grid x:Name="Stage">
 
+            <!-- 插件提供的实时界面挂在这里（画布插件接管整块舞台）。 -->
+            <ContentControl x:Name="PluginSurfaceHost" Canvas.ZIndex="1" Visibility="Collapsed"
+                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                            AutomationProperties.AutomationId="PluginSurfaceHost" />
             <Grid x:Name="DashboardCardsHost" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="31,22,0,0"
                   Width="300" MaxHeight="326" Visibility="Collapsed" IsHitTestVisible="True"
                   AutomationProperties.AutomationId="DashboardCardsHost">
@@ -220,7 +225,7 @@
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
-            <Grid x:Name="BottomDock" VerticalAlignment="Bottom" Margin="31,0,22,22" ColumnSpacing="14" RowSpacing="18">
+            <Grid x:Name="BottomDock" Canvas.ZIndex="2" VerticalAlignment="Bottom" Margin="31,0,22,22" ColumnSpacing="14" RowSpacing="18">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
