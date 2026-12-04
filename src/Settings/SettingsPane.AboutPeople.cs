@@ -15,6 +15,19 @@ public sealed partial class SettingsPane
 {
     private bool _aboutPeopleStarted;
 
+
+    /// <summary>
+    /// 一屏放几列：按「关于」页可用宽度算，窄屏 3 列、宽屏自动变多（最多 6 列）。
+    /// 卡片的可读宽度大约 118，低于这个数名字就开始折行。
+    /// </summary>
+    private int AboutPeopleColumns(double fallbackWidth)
+    {
+        double width = AboutPeopleHost.ActualWidth > 0 ? AboutPeopleHost.ActualWidth : fallbackWidth;
+        if (width <= 0)
+            return 3;
+        return Math.Clamp((int)(width / 118), 3, 6);
+    }
+
     /// <summary>关于页第一次显示时调用；重复调用不会重复拉取。</summary>
     internal void RefreshAboutPeople()
     {
@@ -23,6 +36,57 @@ public sealed partial class SettingsPane
 
         _aboutPeopleStarted = true;
         _ = LoadAboutPeopleAsync();
+    }
+
+    /// <summary>按列数建一张表：列等宽，行高自适应。</summary>
+    private static Grid BuildPeopleGrid(int cols, int rows, double rowSpacing)
+    {
+        var grid = new Grid { ColumnSpacing = 10, RowSpacing = rowSpacing };
+        for (int c = 0; c < Math.Max(1, cols); c++)
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (int r = 0; r < Math.Max(1, rows); r++)
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        return grid;
+    }
+
+    /// <summary>
+    /// 把一张卡片放进它那一行。
+    ///
+    /// 满行就照常按列摆；**不满的行（例如 5 个人、每行 3 列，第二行只有 2 个）
+    /// 用居中的横排顶着跨列放**，否则末尾两个人会贴着左边、右边空一大块，
+    /// 看起来像少了东西。
+    /// </summary>
+    private static void PlaceInRow(Grid grid, FrameworkElement card, int index, int cols, int total)
+    {
+        int columns = Math.Max(1, cols);
+        int row = index / columns;
+        int inRow = Math.Min(columns, total - row * columns);
+        int positionInRow = index % columns;
+
+        if (inRow == columns)
+        {
+            Grid.SetRow(card, row);
+            Grid.SetColumn(card, positionInRow);
+            grid.Children.Add(card);
+            return;
+        }
+
+        // 这一行不满：先建一个居中的容器，把这一行的卡片都塞进去。
+        if (grid.Children.OfType<StackPanel>().FirstOrDefault(panel => Grid.GetRow(panel) == row) is null)
+        {
+            var centered = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 10,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            Grid.SetRow(centered, row);
+            Grid.SetColumnSpan(centered, columns);
+            grid.Children.Add(centered);
+        }
+
+        if (grid.Children.OfType<StackPanel>().First(panel => Grid.GetRow(panel) == row) is { } host)
+            host.Children.Add(card);
     }
 
     private async Task LoadAboutPeopleAsync()
@@ -47,21 +111,11 @@ public sealed partial class SettingsPane
             if (creators.Count > 0)
             {
                 AboutPeopleHost.Children.Add(SectionHeading(_text("aboutCreatorsHeading")));
-                int cols = Math.Min(3, creators.Count);
-                var grid = new Grid { ColumnSpacing = 10, RowSpacing = 10 };
-                for (int c = 0; c < cols; c++)
-                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                int rows = (creators.Count + cols - 1) / cols;
-                for (int r = 0; r < rows; r++)
-                    grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
+                // 列数随宽度走：窄屏 3 列，宽屏更多。
+                int cols = AboutPeopleColumns(360);
+                var grid = BuildPeopleGrid(cols, (creators.Count + cols - 1) / cols, 10);
                 for (int i = 0; i < creators.Count; i++)
-                {
-                    var card = await CreatorCardAsync(creators[i]).ConfigureAwait(true);
-                    Grid.SetRow(card, i / cols);
-                    Grid.SetColumn(card, i % cols);
-                    grid.Children.Add(card);
-                }
+                    PlaceInRow(grid, await CreatorCardAsync(creators[i]).ConfigureAwait(true), i, cols, creators.Count);
                 AboutPeopleHost.Children.Add(grid);
             }
 
@@ -78,21 +132,13 @@ public sealed partial class SettingsPane
             }
             else
             {
-                const int contributorCols = 2;
-                var grid = new Grid { ColumnSpacing = 10, RowSpacing = 8 };
-                for (int c = 0; c < contributorCols; c++)
-                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                int rows = (contributors.Count + contributorCols - 1) / contributorCols;
-                for (int r = 0; r < rows; r++)
-                    grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
+                // 贡献者卡片更矮，行距小一点；列数同样跟着宽度走。
+                int contributorCols = AboutPeopleColumns(360);
+                var grid = BuildPeopleGrid(contributorCols,
+                    (contributors.Count + contributorCols - 1) / contributorCols, 8);
                 for (int i = 0; i < contributors.Count; i++)
-                {
-                    var card = await ContributorCardAsync(contributors[i]).ConfigureAwait(true);
-                    Grid.SetRow(card, i / contributorCols);
-                    Grid.SetColumn(card, i % contributorCols);
-                    grid.Children.Add(card);
-                }
+                    PlaceInRow(grid, await ContributorCardAsync(contributors[i]).ConfigureAwait(true),
+                        i, contributorCols, contributors.Count);
                 AboutPeopleHost.Children.Add(grid);
             }
 

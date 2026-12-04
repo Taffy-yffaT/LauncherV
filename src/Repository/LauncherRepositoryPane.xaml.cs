@@ -489,14 +489,15 @@ public sealed partial class LauncherRepositoryPane : UserControl
         return parsed.ToLocalTime().ToString("yyyy.MM.dd HH:mm", CultureInfo.InvariantCulture);
     }
 
+    // 双标签：一个仓库可能同时适配 N 卡和 A 卡，按 Categories 全列出来。
     private static IReadOnlyList<string> BrandsOf(RepositoryRecord repository) =>
-        repository.Category switch
+        repository.Categories.Select(category => category switch
         {
-            "Nvidia" => ["nvidia"],
-            "AMD" => ["amd"],
-            "Intel" => ["intel"],
-            _ => [],
-        };
+            "Nvidia" => "nvidia",
+            "AMD" => "amd",
+            "Intel" => "intel",
+            _ => null,
+        }).OfType<string>().ToList();
 
     private string TitleLocale => _language switch
     {

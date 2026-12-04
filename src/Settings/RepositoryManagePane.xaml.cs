@@ -1069,13 +1069,15 @@ public sealed partial class RepositoryManagePane : UserControl
             Reload(scanDisk: false);
     }
 
-    private static IEnumerable<string> BrandTagsOf(RepositoryRecord repository) => repository.Category switch
-    {
-        "Nvidia" => [LauncherRepositoryBrands.Nvidia],
-        "AMD" => [LauncherRepositoryBrands.Amd],
-        "Intel" => [LauncherRepositoryBrands.Intel],
-        _ => [],
-    };
+    // 双标签：一个仓库可能同时适配 N 卡和 A 卡，按 Categories 全列出来。
+    private static IEnumerable<string> BrandTagsOf(RepositoryRecord repository) =>
+        repository.Categories.Select(category => category switch
+        {
+            "Nvidia" => LauncherRepositoryBrands.Nvidia,
+            "AMD" => LauncherRepositoryBrands.Amd,
+            "Intel" => LauncherRepositoryBrands.Intel,
+            _ => null,
+        }).OfType<string>();
 
     private static string NewestCatalogVersion(RepositoryRecord? record) =>
         record?.Versions

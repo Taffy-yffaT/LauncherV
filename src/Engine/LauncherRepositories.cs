@@ -252,7 +252,22 @@ internal sealed class RepositoryShaderCache
 internal sealed class RepositoryRecord
 {
     internal string Repo { get; init; } = string.Empty;
+
+    /// <summary>
+    /// 兼容字段：等于 <see cref="Categories"/> 的第一个。旧代码只看这一个，别再往它上面加逻辑。
+    /// </summary>
     internal string Category { get; init; } = string.Empty;
+
+    /// <summary>
+    /// 这个仓库适配的所有品牌（Nvidia / AMD / Intel，按这个顺序）。
+    ///
+    /// 以前只存一个字符串，于是「NVIDIA 和 AMD 都能跑」的仓库只能挑一个标，
+    /// 用户看到 AMD 标签就以为 N 卡装不了（或者反过来）。现在目录里的
+    /// <c>gpuVendor</c> 仍可能是单值，但 <c>builds[].gpuCompatibility.vendors</c>
+    /// 本来就分构建写清楚了，两边并起来才是真实情况。
+    /// </summary>
+    internal IReadOnlyList<string> Categories { get; init; } = [];
+
     internal string Icon { get; init; } = string.Empty;
     internal IReadOnlyDictionary<string, string> Titles { get; init; } = new Dictionary<string, string>();
     internal IReadOnlyDictionary<string, string> Descriptions { get; init; } = new Dictionary<string, string>();
@@ -349,12 +364,31 @@ internal sealed class RepositoryCatalog
             if (versions.Count == 0)
                 continue;
 
+            // 品牌 = 目录声明的（gpuVendor/category，可能是 "nvidia, amd" 这种）∪ 各构建声明的 vendors。
+            // 取并集而不是挑一个：一个仓库同时发 N 卡和 A 卡构建是很常见的，
+            // 只标一个会让另一边的用户以为装不了。
+            var declared = NormalizeCategories(Text(item["gpuVendor"]) is { Length: > 0 } vendor
+                ? vendor
+                : Text(item["category"]));
+            var fromBuilds = versions
+                .SelectMany(version => version.Builds)
+                .SelectMany(build => build.Vendors)
+                .Select(NormalizeCategory)
+                .Where(name => name.Length > 0);
+            var categories = declared
+                .Concat(fromBuilds)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(name => Array.IndexOf(RepositoryBuildMatcher.VendorOrder, name) is var index && index >= 0
+                    ? index
+                    : int.MaxValue)
+                .ThenBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             repositories.Add(new RepositoryRecord
             {
                 Repo = repo,
-                Category = NormalizeCategory(Text(item["gpuVendor"]) is { Length: > 0 } vendor
-                    ? vendor
-                    : Text(item["category"])),
+                Category = categories.FirstOrDefault() ?? string.Empty,
+                Categories = categories,
                 Icon = Text(item["icon"]),
                 Titles = LocaleMap(item["title"]),
                 Descriptions = LocaleMap(item["description"]),
@@ -664,6 +698,24 @@ internal sealed class RepositoryCatalog
         if (value.TryGetValue(out double real) && real > 0 && real < long.MaxValue)
             return (long)real;
         return 0;
+    }
+
+    /// <summary>
+    /// 把 "NVIDIA, AMD"、"nvidia/amd"、"nvidia amd" 这类多值串拆成规范化的品牌集合。
+    /// 目录里目前是单值，但允许写成多值，省得以后还要改解析。
+    /// </summary>
+    private static List<string> NormalizeCategories(string raw)
+    {
+        var result = new List<string>();
+        if (raw.Length == 0)
+            return result;
+        foreach (string piece in raw.Split([',', '/', ';', '|', ' ', '+'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            string normalized = NormalizeCategory(piece);
+            if (normalized.Length > 0 && !result.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+                result.Add(normalized);
+        }
+        return result;
     }
 
     private static string NormalizeCategory(string raw)

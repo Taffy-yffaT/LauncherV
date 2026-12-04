@@ -545,13 +545,15 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
         if (loaded && _text is not null)
             Rebuild();
     }
-    private static IEnumerable<string> BrandTagsOf(RepositoryRecord repository) => repository.Category switch
-    {
-        "Nvidia" => [LauncherRepositoryBrands.Nvidia],
-        "AMD" => [LauncherRepositoryBrands.Amd],
-        "Intel" => [LauncherRepositoryBrands.Intel],
-        _ => [],
-    };
+    // 双标签：一个仓库可能同时适配 N 卡和 A 卡，按 Categories 全列出来。
+    private static IEnumerable<string> BrandTagsOf(RepositoryRecord repository) =>
+        repository.Categories.Select(category => category switch
+        {
+            "Nvidia" => LauncherRepositoryBrands.Nvidia,
+            "AMD" => LauncherRepositoryBrands.Amd,
+            "Intel" => LauncherRepositoryBrands.Intel,
+            _ => null,
+        }).OfType<string>();
 
     private static bool HasInstalledVersion(RepositoryRecord repository) =>
         repository.Versions.Any(version => LauncherInstalledBuilds.IsVersionInstalled(repository.Repo, version.Name));
