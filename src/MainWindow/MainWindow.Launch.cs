@@ -877,7 +877,7 @@ public sealed partial class MainWindow
             {
                 // Older settings only stored a slot ID. Try the configured root before discovery
                 // when the game has no copy yet, and leave existing game progress alone.
-                var candidates = LauncherSaves.DiscoverRoots().Select(root => root.SavesDir)
+                var candidates = LauncherSaves.DiscoverRoots(LauncherRuntime.Settings).Select(root => root.SavesDir)
                     .Prepend(LauncherSaves.ResolveSavesDirFor(settings, repo));
                 foreach (string sourceSavesDir in candidates)
                 {

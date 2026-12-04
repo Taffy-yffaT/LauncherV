@@ -120,8 +120,16 @@ public sealed partial class LauncherRepositoryPane : UserControl
         var outgoingMotion = previousSaves ? SavesHeaderMotion : RepositoryHeaderMotion;
         _showSaves = showSaves;
         _hasSelectedSection = true;
-        // The save scan is synchronous and can block the UI thread while the settings
-        // pane is opening; leave the initial render to the explicit refresh button.
+        if (showSaves)
+        {
+            // The save scan is synchronous; defer it until the section transition has
+            // rendered so opening 存档 never shows stale "未找到存档目录" cards.
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_showSaves)
+                    RefreshSaves();
+            });
+        }
         PaneScroller.ChangeView(null, 0, null, true);
         incoming.IsHitTestVisible = true;
         if (outgoing is not null)
@@ -730,7 +738,7 @@ public sealed partial class LauncherRepositoryPane : UserControl
         SavesSlotsPanel.Children.Clear();
         _saveRowStops.Clear();
         var settings = LauncherRuntime.Settings;
-        var roots = LauncherSaves.DiscoverRoots();
+        var roots = LauncherSaves.DiscoverRoots(settings);
         var slots = new List<(SaveRoot Root, SaveSlot Slot)>();
         string activeSavesDir = LauncherSaves.CanonicalPath(SavesDirNow());
         var activeRoot = roots.FirstOrDefault(r =>

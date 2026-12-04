@@ -337,12 +337,14 @@ internal static class LauncherSaves
     }
 
     /// <summary>Every save root this machine has, newest activity first (junctions deduplicated).</summary>
-    internal static List<SaveRoot> DiscoverRoots()
+    internal static List<SaveRoot> DiscoverRoots(LauncherSettings? settings = null)
     {
         var found = new List<SaveRoot>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var bases = new List<string> { LauncherPaths.DataDir };
+        if (!string.IsNullOrWhiteSpace(settings?.GameDir))
+            bases.Add(settings.GameDir);
         foreach (string home in KnownHomes)
         {
             bases.Add(Path.Combine(SavedGamesDir, home));
@@ -387,7 +389,7 @@ internal static class LauncherSaves
         // 即使这里暂时是空的也必须优先作为默认导入/激活目标。
         if (DescribeRoot(LauncherPaths.DataDir) is { } launcherRoot)
             return launcherRoot.SavesDir;
-        var roots = DiscoverRoots();
+        var roots = DiscoverRoots(settings);
         return roots.Count > 0 ? roots[0].SavesDir : string.Empty;
     }
 
@@ -417,7 +419,7 @@ internal static class LauncherSaves
         string home = HomeHintFor(repo);
         if (home.Length > 0)
         {
-            foreach (var root in DiscoverRoots())
+            foreach (var root in DiscoverRoots(settings))
             {
                 if (string.Equals(root.Home, home, StringComparison.OrdinalIgnoreCase))
                     return root.SavesDir;
