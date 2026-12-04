@@ -317,9 +317,14 @@ public sealed partial class LaunchParamsPane : UserControl
         if (repo == LauncherLocalRepository.Id)
         {
             string path = settings.Ui.CustomRepositoryExecutable;
+            string gameDir = LauncherRuntime.Settings.GameDir;
+            string gameExe = LauncherRuntime.GameExePath();
+            string gamePath = gameDir.Length > 0 ? gameDir : _loc("customRepositoryGamePathUnset");
+            string[] launchArguments = LauncherLocalRepository.ExpandArguments(
+                settings.Ui.CustomRepositoryArguments, Path.GetDirectoryName(path) ?? string.Empty, gameDir, gameExe);
             PreviewValue.Text = LauncherLocalRepository.IsExecutable(path)
                 ? string.Join(Environment.NewLine,
-                    new[] { path }.Concat(settings.Ui.CustomRepositoryArguments))
+                    new[] { $"{_loc("customRepositoryGamePath")}: {gamePath}", path }.Concat(launchArguments))
                 : _loc("customRepositoryMissing");
             PreviewStatus.Text = string.Empty;
             return;

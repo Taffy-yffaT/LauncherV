@@ -168,6 +168,7 @@ internal sealed class UiSettings
     public string SelectedRepo { get; set; } = string.Empty;
     public string CustomRepositoryExecutable { get; set; } = string.Empty;
     public string[] CustomRepositoryArguments { get; set; } = [];
+    public Dictionary<string, string> CustomRepositoryEnvironment { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>上次在仓库面板里选中的构建日期（版本名，例如 <c>20261203_1</c>）。</summary>
     public string SelectedVersion { get; set; } = string.Empty;

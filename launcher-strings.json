@@ -720,7 +720,17 @@
     "aboutContributorsHeading": "贡献者",
     "aboutContributorsEmpty": "目前还没有其他贡献者。欢迎来仓库提 PR，名字会出现在这里。",
     "aboutPeopleLoading": "正在获取名单…",
-    "aboutPeopleEmpty": "名单获取失败，稍后再试。"
+    "aboutPeopleEmpty": "名单获取失败，稍后再试。",
+    "customRepositoryGamePath": "游戏路径（全局）",
+    "customRepositoryGamePathHint": "使用「设置 > 游戏目录」中的全局游戏 EXE。",
+    "customRepositoryGamePathUnset": "尚未设置全局游戏 EXE。",
+    "customRepositoryEnvironment": "环境变量（自动识别）",
+    "customRepositoryDetectScript": "从脚本识别",
+    "customRepositoryDetectScriptHint": "选择仓库的 .cmd/.bat 启动脚本，自动读取 set 变量和仓库 EXE 命令。",
+    "customRepositoryDetectScriptFailed": "脚本识别失败：{0}",
+    "customRepositoryDetectScriptDoneFormat": "已从 {0} 识别 {1} 个环境变量。",
+    "customRepositoryDetectArguments": "自动识别参数",
+    "customRepositoryDetectDoneFormat": "已从 {0} 读取启动参数。"
   },
   "en": {
     "greetingLateNight": "Late night",
@@ -1443,7 +1453,17 @@
     "aboutContributorsHeading": "Contributors",
     "aboutContributorsEmpty": "No other contributors yet. Pull requests are welcome and will be listed here.",
     "aboutPeopleLoading": "Loading people…",
-    "aboutPeopleEmpty": "Could not load the list. Try again later."
+    "aboutPeopleEmpty": "Could not load the list. Try again later.",
+    "customRepositoryGamePath": "Game path (global)",
+    "customRepositoryGamePathHint": "Uses the global game EXE from Settings > Game Directory.",
+    "customRepositoryGamePathUnset": "Global game EXE is not configured.",
+    "customRepositoryEnvironment": "Environment variables (auto-detected)",
+    "customRepositoryDetectScript": "Detect from script",
+    "customRepositoryDetectScriptHint": "Select the repository's .cmd/.bat launcher to read its set variables and repository EXE command.",
+    "customRepositoryDetectScriptFailed": "Script detection failed: {0}",
+    "customRepositoryDetectScriptDoneFormat": "Detected {1} environment variables from {0}.",
+    "customRepositoryDetectArguments": "Detect arguments",
+    "customRepositoryDetectDoneFormat": "Loaded launch arguments from {0}."
   },
   "ja": {
     "greetingLateNight": "夜更けですね",
@@ -2166,7 +2186,17 @@
     "aboutContributorsHeading": "コントリビューター",
     "aboutContributorsEmpty": "まだ他のコントリビューターはいません。PR を歓迎します。",
     "aboutPeopleLoading": "メンバーを取得中…",
-    "aboutPeopleEmpty": "取得に失敗しました。後でもう一度お試しください。"
+    "aboutPeopleEmpty": "取得に失敗しました。後でもう一度お試しください。",
+    "customRepositoryGamePath": "ゲームパス（全体設定）",
+    "customRepositoryGamePathHint": "「設定 > ゲームディレクトリ」の全体設定を使用します。",
+    "customRepositoryGamePathUnset": "全体ゲーム EXE が設定されていません。",
+    "customRepositoryEnvironment": "環境変数（自動検出）",
+    "customRepositoryDetectScript": "スクリプトから検出",
+    "customRepositoryDetectScriptHint": "リポジトリの .cmd/.bat 起動スクリプトから set 変数と EXE コマンドを読み取ります。",
+    "customRepositoryDetectScriptFailed": "スクリプトの検出に失敗しました：{0}",
+    "customRepositoryDetectScriptDoneFormat": "{0} から {1} 個の環境変数を検出しました。",
+    "customRepositoryDetectArguments": "引数を自動検出",
+    "customRepositoryDetectDoneFormat": "{0} から起動引数を読み取りました。"
   },
   "zh-Hant": {
     "greetingLateNight": "夜深了",
@@ -2889,7 +2919,16 @@
     "aboutContributorsHeading": "貢獻者",
     "aboutContributorsEmpty": "目前還沒有其他貢獻者。歡迎來倉庫提 PR，名字會出現在這裡。",
     "aboutPeopleLoading": "正在取得名單…",
-    "aboutPeopleEmpty": "名單取得失敗，稍後再試。"
+    "aboutPeopleEmpty": "名單取得失敗，稍後再試。",
+    "customRepositoryGamePath": "遊戲路徑（全域）",
+    "customRepositoryGamePathHint": "使用「設定 > 遊戲目錄」中的全域遊戲 EXE。",
+    "customRepositoryGamePathUnset": "尚未設定全域遊戲 EXE。",
+    "customRepositoryEnvironment": "環境變數（自動辨識）",
+    "customRepositoryDetectScript": "從指令碼辨識",
+    "customRepositoryDetectScriptHint": "選擇倉庫的 .cmd/.bat 啟動指令碼，自動讀取 set 變數與倉庫 EXE 命令。",
+    "customRepositoryDetectScriptFailed": "指令碼辨識失敗：{0}",
+    "customRepositoryDetectScriptDoneFormat": "已從 {0} 辨識 {1} 個環境變數。",
+    "customRepositoryDetectArguments": "自動辨識參數",
+    "customRepositoryDetectDoneFormat": "已從 {0} 讀取啟動參數。"
   }
 }
-

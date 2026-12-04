@@ -49,6 +49,47 @@ Check(!localLaunch.UseShellExecute && localLaunch.FileName == localExePath && lo
 Check(localLaunch.Arguments.Length == 0 && localLaunch.ArgumentList.SequenceEqual(localArgs),
     "local launch passes argv without constructing a command string");
 
+// A repository .cmd is a launcher recipe: set variables become process environment,
+// and its first executable line becomes the repository EXE plus argv.
+string scriptDir = Path.Combine(removalRoot, "repository-script");
+Directory.CreateDirectory(scriptDir);
+string scriptExe = Path.Combine(scriptDir, "darner.exe");
+File.WriteAllBytes(scriptExe, []);
+string scriptPath = Path.Combine(scriptDir, "Play-Darner.cmd");
+File.WriteAllText(scriptPath, """
+    @echo off
+    setlocal
+    set "GAME=%~1"
+    if not defined GAME set "GAME=%~dp0..\GTA6\game_scarlett_master.exe"
+    for %%I in ("%GAME%") do set "GAME=%%~fI"
+    set "DARNER_GAME_DIR=%%~dpI"
+    set "DARNER_TEXTURE_NO_WAIT=1"
+    set "DARNER_RELAY=2"
+    set "DARNER_PIPELINE_WORKERS=4"
+    if not exist "%~dp0logs" mkdir "%~dp0logs"
+    "%~dp0darner.exe" run "%GAME%" --console series-s --execute > "%~dp0logs\victory.log" 2>&1
+    pause
+    """);
+string testGameExe = Path.Combine(removalRoot, "GTA6", "game.exe");
+bool parsedScript = LauncherLocalRepository.TryReadBatchScript(scriptPath, testGameExe,
+    out string scriptLaunchExe, out string[] scriptLaunchArgs, out var scriptEnvironment, out string scriptError);
+Check(parsedScript && scriptError.Length == 0 && scriptLaunchExe == scriptExe,
+    "batch launcher resolves the repository EXE relative to the script");
+Check(scriptLaunchArgs.SequenceEqual(["run", testGameExe, "--console", "series-s", "--execute"]),
+    "batch launcher keeps the repository arguments and substitutes the global game path");
+Check(scriptEnvironment.TryGetValue("DARNER_RELAY", out string? relay) && relay == "2" &&
+      scriptEnvironment.TryGetValue("DARNER_TEXTURE_NO_WAIT", out string? noWait) && noWait == "1" &&
+      scriptEnvironment.TryGetValue("DARNER_PIPELINE_WORKERS", out string? workers) && workers == "4" &&
+      scriptEnvironment.TryGetValue("GAME", out string? game) && game == testGameExe &&
+      scriptEnvironment.TryGetValue("DARNER_GAME_DIR", out string? gameDirectory) &&
+      gameDirectory == Path.GetDirectoryName(testGameExe),
+    "batch launcher captures set variables and the global game path");
+var scriptLaunch = LauncherLocalRepository.StartInfo(scriptLaunchExe, scriptLaunchArgs,
+    Path.GetDirectoryName(testGameExe), testGameExe, scriptEnvironment);
+Check(scriptLaunch.Environment["DARNER_RELAY"] == "2" && scriptLaunch.Environment["GAME"] == testGameExe &&
+      scriptLaunch.ArgumentList.SequenceEqual(scriptLaunchArgs),
+    "batch environment reaches the repository process without a command string");
+
 static string Sha256(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
 
 const string CatalogJson = """
