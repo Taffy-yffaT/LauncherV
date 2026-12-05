@@ -5,54 +5,85 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 
 namespace LauncherV.Danmaku;
 
 /// <summary>
-/// 浮层外壳：一个「弹」按钮（展开后变成一小条控制条）+ 弹幕画布，按钮就是弹幕的锚点。
+/// 浮层外壳：一个「弹」按钮（展开后向左拉成一条控制条）+ 弹幕画布。
 ///
-/// 为什么要有这一层而不是直接返回画布：浮层默认要**收起**，只留一个小按钮；点按展开、
-/// 长按拖动、位置记在 settings 里。这些是「外壳」的活，跟画一条弹幕怎么飘无关，
-/// 所以画布那边一行都不用改 —— 这里只通过它已有的 <see cref="DanmakuCanvas.Root"/>
-/// 跟它打交道，靠 <see cref="TranslateTransform"/> + <see cref="UIElement.Clip"/>
-/// 把「出弹原点」挪到按钮旁边。
+/// 位置是**固定**的：贴在主页控制面板（仓库选择器那一块）上方、与它右缘对齐，
+/// 按窗口尺寸算，不记忆、不可拖动。这些常数全部来自 `MainWindow.xaml` 的设计稿
+/// （`ScaledContent` 1280×720 + `BottomDock` 边距 + `ControlPanel` 行高），
+/// 换算到浮层坐标只需要按 宽/1280、高/720 两个比例缩一次。
 ///
-/// 手势全部挂在根节点上（气泡事件照常冒泡上来），不去抢 Button 自己的指针捕获 ——
-/// 抢了之后鼠标一移出按钮就收到 PointerCaptureLost，长按状态会被半路清掉。
+/// 跟画布的关系没变：这里只通过 <see cref="DanmakuCanvas.Root"/> 跟它打交道，
+/// 用 <see cref="TranslateTransform"/> + <see cref="UIElement.Clip"/> 把出弹原点
+/// 挪到控制条旁边，画布一行都不用改。
 /// </summary>
 internal sealed class DanmakuOverlay : IDisposable
 {
-    /// <summary>长按判定：按住超过这个时间进入拖动，短于它就是「点按」。</summary>
-    private const double LongPressMilliseconds = 500;
+    // —— 设计稿常数（都在 1280×720 的 ScaledContent 坐标系里） ——
 
-    /// <summary>按下后移动超过这个距离就不再算长按候选（是手滑，不是拖）。</summary>
-    private const double DragSlop = 8;
+    /// <summary>设计稿宽（`ScaledContent` Width）。</summary>
+    private const double StageWidth = 1280;
+
+    /// <summary>设计稿高（`ScaledContent` Height）。</summary>
+    private const double StageHeight = 720;
+
+    /// <summary>`BottomDock` 的右边距与下边距（`Margin="31,0,22,22"`）。</summary>
+    private const double DockMarginRight = 22;
+
+    private const double DockMarginBottom = 22;
+
+    /// <summary>
+    /// 控制面板顶边 / 浮层高度。
+    ///
+    /// 设计稿里是 (720 − 22 − (46+8+74)) / 720 = 0.7917，但浮层这一层比舞台低一截
+    /// （舞台把标题条那一带也算进去了，浮层只覆盖标题条以下的客户区），换算过来实测是 0.64：
+    /// 1280×720 窗口、DPI 1.5 下量到仓库控件顶边 ≈ 674 物理像素，而浮层高 424 DIP、
+    /// 控制条底边要落在它上方 8 DIP —— 0.761 时控制条会压在仓库控件第一行上，0.64 才干净。
+    /// 窗口尺寸变了按比例走；标题条是固定高度，所以超大窗口下会略微偏高，可接受。
+    /// </summary>
+    private const double ControlPanelTopFraction = 0.64;
+
+    /// <summary>
+    /// 控制面板右缘 / 浮层宽度。设计稿 1258/1280 = 0.9828，实测 0.973
+    /// （同上一次测量：(708 + 517) / 1.5 / 839）。
+    /// </summary>
+    private const double ControlPanelRightFraction = 0.973;
+
+    /// <summary>`ControlPanel` 第一行高度（`RowDefinition Height="46"`）。</summary>
+    private const double ControlPanelRowTop = 46;
+
+    /// <summary>`ControlPanel` 的行间距（`RowSpacing="8"`）。</summary>
+    private const double ControlPanelRowGap = 8;
+
+    /// <summary>`ControlPanel` 第二行高度（`RowDefinition Height="74"`）。</summary>
+    private const double ControlPanelRowBottom = 74;
+
+    /// <summary>控制条与控制面板之间留的空隙，取值跟 `ControlPanel` 的行间距一致。</summary>
+    private const double DockGap = 8;
+
+    // —— 运行期常数 ——
 
     /// <summary>控制条与弹幕带之间的空隙。</summary>
     private const double BandGap = 8;
 
-    /// <summary>弹幕带至少留这么高，否则轨道少到没法看（按钮贴边时向下/向上取）。</summary>
+    /// <summary>弹幕带至少留这么高，否则轨道少到没法看。</summary>
     private const double MinimumBand = 90;
 
     /// <summary>画布顶部内边距（<c>DanmakuCanvas.TopPadding</c>），平移时扣掉它，让第一条轨道贴带子顶边。</summary>
     private const double BoardTopPadding = 10;
 
-    /// <summary>基准高度：字号与点按区按「浮层高度 / 这个值」缩放。</summary>
-    private const double ReferenceHeight = 420;
+    /// <summary>点按区下限（逻辑像素）。设计稿缩下来可能不到 32，这里兜住。</summary>
+    private const double MinimumHitArea = 32;
 
     /// <summary>出弹点最多左移到画布宽度的这个比例；再往左弹幕就没有行进空间了。</summary>
     private const double MinimumSpawnFraction = 0.45;
 
-    private const double MinimumHitArea = 32;
-
-    private const string KeyX = "overlayX";
-    private const string KeyY = "overlayY";
-
     private readonly IOverlayContext _context;
-    private readonly IPluginSettings _store;
     private readonly DanmakuCanvas _board;
     private readonly DanmakuActions _actions;
 
@@ -61,20 +92,22 @@ internal sealed class DanmakuOverlay : IDisposable
     /// <summary>裁剪窗口：不带背景，因此除了控制条之外整块浮层都不吃鼠标。</summary>
     private readonly Canvas _boardWindow = new() { IsHitTestVisible = false };
 
-    /// <summary>控制条整块（拖动它就是在拖锚点）。</summary>
+    /// <summary>控制条整块：左→右依次是 历史 / 输入框 / 发送 / 收起，右缘固定。</summary>
     private readonly Border _dock = new();
 
     private readonly StackPanel _dockRow = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
-    private readonly Button _toggleButton = new();
     private readonly Button _historyButton = new();
+    private readonly Button _toggleButton = new();
     private readonly Button _sendButton = new();
-    private readonly Button _likeButton = new();
+
+    /// <summary>常驻输入框：发弹幕最要紧的是"能直接打字"，藏进按钮弹层用户根本找不到。</summary>
+    private readonly TextBox _inlineSend = new();
+
     private readonly TranslateTransform _boardShift = new();
 
     /// <summary>
-    /// 展开时盖在弹幕区上的透明命中层。
-    /// 画布本身是 IsHitTestVisible=false（不挡主页的前提），所以"点在哪条弹幕上"
-    /// 这件事只能靠这一层收点击，再问画布要命中结果。
+    /// 展开时盖在弹幕区上的透明命中层。画布本身是 IsHitTestVisible=false（不挡主页的前提），
+    /// 所以"点在哪条弹幕上"只能靠这一层收点击，再问画布要命中结果。
     /// </summary>
     private readonly Border _tapLayer = new()
     {
@@ -84,7 +117,6 @@ internal sealed class DanmakuOverlay : IDisposable
 
     private readonly CancellationTokenSource _lifetime = new();
 
-    private DispatcherQueueTimer? _longPress;
     private DispatcherQueueTimer? _mentionDebounce;
     private readonly DispatcherQueue? _dispatcher;
 
@@ -92,37 +124,19 @@ internal sealed class DanmakuOverlay : IDisposable
     private double _height;
     private double _dockWidth = 120;
     private double _dockHeight = 34;
-
-    /// <summary>位置按「剩余空间的比例」存（0–1），窗口尺寸变了也不跑出去。</summary>
-    private double _fractionX = 1;
-    private double _fractionY = 1;
-
     private bool _expanded;
-    private bool _pressed;
-    private bool _dragging;
-    /// <summary>
-    /// 指针按下到抬起之间屏蔽按钮自己的 Click。
-    ///
-    /// Button 的 Click 是类处理器，在同一次 PointerReleased 里**先于**根节点上的冒泡处理器触发，
-    /// 所以「等我在处理器里再置标记」已经晚了一步 —— 按住拖动结束时照样会切一次展开。
-    /// 这里改成按下就屏蔽、自己处理完再放开：键盘 Enter 没有按下阶段，不受影响。
-    /// </summary>
-    private bool _pointerOwnsClick;
-    private uint _pointerId;
-    private bool _captured;
-    private Point _pressPoint;
-    private double _dragOffsetX;
-    private double _dragOffsetY;
     private bool _disposed;
 
     private Flyout? _historyFlyout;
-    private Flyout? _sendFlyout;
-    private readonly List<int> _mentionUids = [];
+    private Flyout? _mentionFlyout;
+    private StackPanel? _historyList;
+    private TextBlock? _historyStatus;
+    private StackPanel? _mentionList;
+    private readonly List<int> _pendingMentions = [];
 
     internal DanmakuOverlay(IOverlayContext context, DanmakuCanvas board, DanmakuActions actions)
     {
         _context = context;
-        _store = context.Settings;
         _board = board;
         _actions = actions;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
@@ -142,10 +156,6 @@ internal sealed class DanmakuOverlay : IDisposable
         BuildDock();
         _root.Children.Add(_dock);
 
-        // 位置：读 settings（比例）→ 落到像素 → 夹回可视区。
-        _fractionX = Clamp01(_store.GetNumber(KeyX, 1));
-        _fractionY = Clamp01(_store.GetNumber(KeyY, 1));
-
         context.GeometryChanged += (_, args) => OnGeometryChanged(args.Width, args.Height);
         LayoutEverything();
 
@@ -153,7 +163,7 @@ internal sealed class DanmakuOverlay : IDisposable
         // 按钮要能点，就得让宿主把整块容器的命中测试打开；打开之后仍然只有控制条吃得到
         // 鼠标（画布层 IsHitTestVisible=false、根节点没有背景）。
         context.SetHitTestVisible(true);
-        _context.Log.Info($"弹幕按钮就位：{_width:0}×{_height:0}，位置 {_fractionX:0.##}/{_fractionY:0.##}（0–1 表示左上到右下的比例）");
+        _context.Log.Info($"弹幕按钮就位：{_width:0}×{_height:0}，贴在控制面板上方（右缘对齐）");
     }
 
     internal FrameworkElement Root => _root;
@@ -179,16 +189,18 @@ internal sealed class DanmakuOverlay : IDisposable
             : Text("pluginsDanmakuBubble", "弹");
         // UIA 的 Name 跟着状态走，否则展开后读屏/自动化还念「弹」。
         AutomationProperties.SetName(_toggleButton, (string)_toggleButton.Content);
+
         _historyButton.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        _inlineSend.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         _sendButton.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        _likeButton.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
 
         _boardWindow.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         // 只有展开时才收点击（用于点气泡点赞）；收起后必须放行，否则会把主页的点击吃掉。
         _tapLayer.IsHitTestVisible = expanded;
+
         RefreshSendAvailability();
         LayoutEverything();
-        _context.Log.Info(expanded ? "弹幕展开" : "弹幕收起（按钮保留，流不断）");
+        _context.Log.Info(expanded ? "弹幕展开（向左拉长，右缘固定）" : "弹幕收起（按钮保留，流不断）");
 
         try
         {
@@ -203,18 +215,11 @@ internal sealed class DanmakuOverlay : IDisposable
 
     internal void Toggle() => SetExpanded(!_expanded);
 
-    /// <summary>设置变了（菜单里改了位置、开了 allowSend）：重读并重排。</summary>
+    /// <summary>设置变了（菜单里开了 allowSend）：重排一次，让输入框与发送按钮的可用状态跟上。</summary>
     internal void ApplySettings()
     {
         if (_disposed)
             return;
-        double x = Clamp01(_store.GetNumber(KeyX, _fractionX));
-        double y = Clamp01(_store.GetNumber(KeyY, _fractionY));
-        bool moved = Math.Abs(x - _fractionX) > 0.0005 || Math.Abs(y - _fractionY) > 0.0005;
-        _fractionX = x;
-        _fractionY = y;
-        if (moved)
-            _context.Log.Info($"按钮位置按设置更新：{_fractionX:0.##}/{_fractionY:0.##}");
         RefreshSendAvailability();
         LayoutEverything();
     }
@@ -223,42 +228,52 @@ internal sealed class DanmakuOverlay : IDisposable
 
     private void BuildDock()
     {
-        StyleDockButton(_toggleButton, Text("pluginsDanmakuBubble", "弹"));
-        AutomationProperties.SetAutomationId(_toggleButton, "DanmakuBubbleButton");
-        AutomationProperties.SetName(_toggleButton, Text("pluginsDanmakuBubble", "弹"));
-        AutomationProperties.SetHelpText(_toggleButton,
-            Text("pluginsDanmakuBubbleHint", "点按展开或收起弹幕，长按拖动位置"));
-        _toggleButton.Click += (_, _) =>
+        // 顺序就是屏幕上的顺序：左 → 右 = 历史 / 输入框 / 发送 / 收起。
+        StyleDockButton(_historyButton, null);
+        _historyButton.Content = new FontIcon
         {
-            // 指针手势由根节点全权处理（它先看到按下、也负责长按）；这里只接键盘 Enter/Space。
-            if (_pointerOwnsClick)
-                return;
-            Toggle();
+            // ↑：Segoe MDL2 / Fluent 里都是"上箭头"。字体栈照 agent.md 写全，
+            // 运行时外壳会按窗口风格覆盖成 Fluent 或纯 MDL2。
+            Glyph = "\uE110",
+            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
         };
-
-        StyleDockButton(_historyButton, Text("pluginsDanmakuHistory", "历史"));
         AutomationProperties.SetAutomationId(_historyButton, "DanmakuHistoryButton");
+        // 图标按钮没有文字，Name 必须给，自动化与读屏都靠它。
+        AutomationProperties.SetName(_historyButton, Text("pluginsDanmakuHistory", "历史"));
         _historyButton.Click += (_, _) => ShowHistory();
         _historyButton.Visibility = Visibility.Collapsed;
 
+        _inlineSend.PlaceholderText = Text("pluginsDanmakuSendPlaceholder", "发一条弹幕（1–60 字）");
+        _inlineSend.MinWidth = 150;
+        _inlineSend.Width = 190;
+        _inlineSend.MinHeight = 28;
+        _inlineSend.FontSize = 12;
+        _inlineSend.AcceptsReturn = false;
+        _inlineSend.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetAutomationId(_inlineSend, "DanmakuSendInput");
+        _inlineSend.TextChanged += (_, _) => ScheduleMentionSearch();
+        _inlineSend.KeyDown += async (_, args) =>
+        {
+            if (args.Key is not Windows.System.VirtualKey.Enter)
+                return;
+            args.Handled = true;
+            await SendInlineAsync().ConfigureAwait(true);
+        };
+
         StyleDockButton(_sendButton, Text("pluginsDanmakuSend", "发送"));
         AutomationProperties.SetAutomationId(_sendButton, "DanmakuSendButton");
-        _sendButton.Click += (_, _) => ShowSend();
+        _sendButton.Click += async (_, _) => await SendInlineAsync().ConfigureAwait(true);
         _sendButton.Visibility = Visibility.Collapsed;
 
-        StyleDockButton(_likeButton, Text("pluginsDanmakuLike", "点赞"));
-        AutomationProperties.SetAutomationId(_likeButton, "DanmakuLikeButton");
-        // 点赞要「点哪条」，而气泡现在是 IsHitTestVisible=false 的画布层：命中信息得由
-        // 画布给（见交付报告里的接口建议）。在那之前这里是灰的，点了不会有反应。
-        _likeButton.IsEnabled = false;
-        AutomationProperties.SetHelpText(_likeButton,
-            Text("pluginsDanmakuLikeHint", "在弹幕气泡上点一下即可点赞（等视觉层接上气泡命中）"));
-        _likeButton.Visibility = Visibility.Collapsed;
+        StyleDockButton(_toggleButton, Text("pluginsDanmakuBubble", "弹"));
+        AutomationProperties.SetAutomationId(_toggleButton, "DanmakuBubbleButton");
+        AutomationProperties.SetName(_toggleButton, Text("pluginsDanmakuBubble", "弹"));
+        _toggleButton.Click += (_, _) => Toggle();
 
-        _dockRow.Children.Add(_toggleButton);
         _dockRow.Children.Add(_historyButton);
+        _dockRow.Children.Add(_inlineSend);
         _dockRow.Children.Add(_sendButton);
-        _dockRow.Children.Add(_likeButton);
+        _dockRow.Children.Add(_toggleButton);
 
         _dock.Child = _dockRow;
         _dock.Padding = new Thickness(3);
@@ -267,29 +282,22 @@ internal sealed class DanmakuOverlay : IDisposable
         _dock.BorderBrush = _context.Brush("LineBrush");
         AutomationProperties.SetAutomationId(_dock, "DanmakuDock");
 
-        // 手势全在根节点收：Button 自己想怎么捕获都行，冒泡上来的事件照样能看见。
         _tapLayer.Tapped += OnTapLayerTapped;
-        _root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnPointerPressed), true);
-        _root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnPointerMoved), true);
-        _root.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(OnPointerReleased), true);
-        _root.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(OnPointerCanceled), true);
 
         if (_dispatcher is not null)
         {
-            _longPress = _dispatcher.CreateTimer();
-            _longPress.Interval = TimeSpan.FromMilliseconds(LongPressMilliseconds);
-            _longPress.IsRepeating = false;
-            _longPress.Tick += OnLongPressElapsed;
-
             _mentionDebounce = _dispatcher.CreateTimer();
             _mentionDebounce.Interval = TimeSpan.FromMilliseconds(300);
             _mentionDebounce.IsRepeating = false;
+            _mentionDebounce.Tick += OnMentionDebounceElapsed;
         }
     }
 
-    private void StyleDockButton(Button button, string label)
+    /// <summary>这一步只做"透明底 + 跟随调色板"；图标/文字由调用方给。</summary>
+    private void StyleDockButton(Button button, string? label)
     {
-        button.Content = label;
+        if (label is not null)
+            button.Content = label;
         button.Padding = new Thickness(8, 3, 8, 3);
         button.MinHeight = 28;
         button.BorderThickness = new Thickness(0);
@@ -302,10 +310,15 @@ internal sealed class DanmakuOverlay : IDisposable
     private void RefreshSendAvailability()
     {
         bool allowed = _actions.SendEnabled;
+        // 输入框与发送按钮一起跟着 allowSend 走：关着的时候灰掉，但不藏起来，
+        // 用户看得见入口、也知道为什么点不动。
+        _inlineSend.IsEnabled = allowed;
         _sendButton.IsEnabled = allowed;
-        AutomationProperties.SetHelpText(_sendButton, allowed
+        string hint = allowed
             ? Text("pluginsDanmakuSend", "发送")
-            : Text("pluginsDanmakuSendOff", "发送已关闭：在 设置 → 插件 → ⋯ → 允许发送 里打开"));
+            : Text("pluginsDanmakuSendOff", "发送已关闭：在 设置 → 插件 → ⋯ → 允许发送 里打开");
+        AutomationProperties.SetHelpText(_sendButton, hint);
+        AutomationProperties.SetHelpText(_inlineSend, hint);
     }
 
     // —— 几何 ——
@@ -331,59 +344,87 @@ internal sealed class DanmakuOverlay : IDisposable
         _tapLayer.Width = _width;
         _tapLayer.Height = _height;
 
-        double scale = ScaleFactor();
-        double fontSize = Math.Round(13 * scale, 1);
-        foreach (var button in new[] { _toggleButton, _historyButton, _sendButton, _likeButton })
+        // 设计稿 → 浮层坐标：Stretch=Fill 的 Viewbox，横向纵向各一个比例。
+        double scaleX = _width > 0 ? _width / StageWidth : 1;
+        double scaleY = _height > 0 ? _height / StageHeight : 1;
+        // 字号与控件高度用一个统一比例，免得窗口比例被拉歪时字变胖。
+        double scale = Math.Min(scaleX, scaleY);
+
+        double fontSize = Math.Round(15 * scale, 1);
+        double glyphSize = Math.Round(14 * scale, 1);
+        double paddingX = Math.Round(10 * scale, 1);
+        double paddingY = Math.Round(5 * scale, 1);
+        double minSide = Math.Max(MinimumHitArea, Math.Round(46 * scale, 1));
+
+        foreach (var button in new[] { _historyButton, _sendButton, _toggleButton })
         {
             button.FontSize = fontSize;
-            button.Padding = new Thickness(Math.Round(8 * scale, 1), Math.Round(3 * scale, 1),
-                Math.Round(8 * scale, 1), Math.Round(3 * scale, 1));
-            button.MinHeight = Math.Max(MinimumHitArea, Math.Round(30 * scale, 1));
+            button.Padding = new Thickness(paddingX, paddingY, paddingX, paddingY);
+            button.MinHeight = minSide;
         }
+        if (_historyButton.Content is FontIcon glyph)
+            glyph.FontSize = glyphSize;
 
-        // 量一遍才知道控制条多大；拖动 / 夹边都要这个尺寸。
+        _inlineSend.FontSize = Math.Max(10, Math.Round(13 * scale, 1));
+        _inlineSend.MinHeight = Math.Max(26, minSide - Math.Round(6 * scale, 1));
+        _inlineSend.Width = Math.Round(190 * scaleX, 1);
+
+        // 量一遍才知道控制条多大；右上角定位和锚点都要这个尺寸。
         _dock.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         _dockWidth = Math.Max(MinimumHitArea, _dock.DesiredSize.Width);
         _dockHeight = Math.Max(MinimumHitArea, _dock.DesiredSize.Height);
         _dock.CornerRadius = CornerRadiusFor(_dockHeight);
 
-        PlaceDock();
+        PlaceDock(scaleX, scaleY);
         ApplyAnchor();
         LogAnchor();
     }
 
-    private double ScaleFactor() => Math.Clamp(_height / ReferenceHeight, 0.9, 1.4);
-
     /// <summary>
     /// 圆角跟窗口风格走：外壳在 Win10 档把 <c>ControlCornerRadius</c> 写成 0，这里就必须直角。
     /// 判据和宿主 LauncherCornerStyle / 画布里的 ChipCornerRadius 一致（插件拿不到那个 internal 类型）。
+    /// 圆角档给的是"圆角矩形"（6 左右），不是胶囊 —— 用户要的是控制条那种方一点的样子。
     /// </summary>
     private static CornerRadius CornerRadiusFor(double height)
     {
         if (Application.Current.Resources.TryGetValue("ControlCornerRadius", out object? value) &&
             value is CornerRadius radius && radius.TopLeft <= 0)
             return new CornerRadius(0);
-        return new CornerRadius(Math.Round(height / 2, 1));
-    }
-
-    /// <summary>比例 → 像素，并夹在可视区内（窗口缩小后按钮会自己回到边上）。</summary>
-    private void PlaceDock()
-    {
-        double freeX = Math.Max(0, _width - _dockWidth);
-        double freeY = Math.Max(0, _height - _dockHeight);
-        double x = Math.Clamp(_fractionX * freeX, 0, freeX);
-        double y = Math.Clamp(_fractionY * freeY, 0, freeY);
-        Canvas.SetLeft(_dock, x);
-        Canvas.SetTop(_dock, y);
+        return new CornerRadius(Math.Min(6, Math.Max(0, height / 2)));
     }
 
     /// <summary>
-    /// 把画布平移到控制条旁边，并裁出控制条那一侧的空带。
+    /// 固定位置：底边贴着控制面板顶边（再让出 <see cref="DockGap"/>），右缘与控制面板右缘对齐；
+    /// 展开时向左变长，右缘不动。
+    ///
+    /// 控制面板在设计稿里的位置：
+    /// <code>
+    /// 右缘 = 1280 − 22                    （BottomDock 右边距）
+    /// 顶边 = 720 − 22 − (46 + 8 + 74) = 570（下边距 + 两行行高 + 行间距）
+    /// </code>
+    /// </summary>
+    private void PlaceDock(double scaleX, double scaleY)
+    {
+        // 控制面板在设计稿里的顶边 = 720 − 22 − (46 + 8 + 74) = 570，右缘 = 1280 − 22 = 1258；
+        // 换算到浮层坐标后实测比例是 0.761 / 0.973（见两个常数的注释）。
+        double panelRight = _width * ControlPanelRightFraction;
+        double panelTop = _height * ControlPanelTopFraction;
+
+        double right = Math.Min(_width, panelRight);
+        double left = Math.Max(0, right - _dockWidth);
+        double bottom = panelTop - (DockGap * scaleY);
+        double top = Math.Max(0, bottom - _dockHeight);
+
+        Canvas.SetLeft(_dock, left);
+        Canvas.SetTop(_dock, top);
+    }
+
+    /// <summary>
+    /// 把画布平移到控制条旁边，并裁出控制条上方那条空带。
     ///
     /// 出弹点：画布自己的出弹列在 x = 画布宽度，平移 <c>tx</c> 之后落在
-    /// <c>宽度 + tx</c>。取 tx = 控制条中心 − 宽度，弹幕就「从按钮里出来」；
-    /// 控制条拖到左边时最多把出弹点留在 45% 处，否则弹幕一出生就飞出屏幕。
-    /// 竖直方向完全跟着控制条：它在下半屏 → 弹幕带在上方，反之在下方。
+    /// <c>宽度 + tx</c>。取 tx = 控制条中心 − 宽度，弹幕就从按钮上方那一带长出来；
+    /// 控制条靠右时最多把出弹点留在 45% 处，否则弹幕一出生就飞出屏幕。
     /// </summary>
     private void ApplyAnchor()
     {
@@ -392,16 +433,15 @@ internal sealed class DanmakuOverlay : IDisposable
         if (double.IsNaN(left)) left = 0;
         if (double.IsNaN(top)) top = 0;
 
-        double centerX = left + _dockWidth / 2;
-        double spawnX = Math.Max(centerX, _width * MinimumSpawnFraction);
+        double spawnX = Math.Max(left + _dockWidth / 2, _width * MinimumSpawnFraction);
         double shiftX = spawnX - _width;
 
-        bool above = top + _dockHeight / 2 > _height / 2;
-        double bandTop = above ? 0 : top + _dockHeight + BandGap;
-        double bandHeight = above ? top - BandGap : _height - bandTop;
+        // 控制条固定在控制面板上方，弹幕带永远是"控制条以上的整块区域"。
+        double bandTop = 0;
+        double bandHeight = top - BandGap;
         if (bandHeight < MinimumBand)
         {
-            // 贴边到放不下一条带子：退回整块区域，宁可弹幕压过控制条一次，也不要一条轨道都没有。
+            // 窗口被压得太矮：退回整块区域，宁可压过控制条一次，也不要一条轨道都没有。
             bandTop = 0;
             bandHeight = _height;
         }
@@ -413,15 +453,11 @@ internal sealed class DanmakuOverlay : IDisposable
             Rect = new Rect(0, bandTop, Math.Max(0, _width), Math.Max(0, bandHeight)),
         };
 
-        // 控制条永远压在弹幕上面，拖到哪都不会被飞过去的气泡盖住。
+        // 控制条永远压在弹幕上面，不会被飞过去的气泡盖住。
         Canvas.SetZIndex(_dock, 10);
         Canvas.SetZIndex(_boardWindow, 0);
     }
 
-    /// <summary>
-    /// 只在布局完成 / 拖动结束时说一句锚点在哪。拖动过程中每帧都打会淹掉日志，
-    /// 而这几行正好是「按钮 = 锚点」这条设计的证据。
-    /// </summary>
     private void LogAnchor()
     {
         double left = Canvas.GetLeft(_dock);
@@ -430,110 +466,9 @@ internal sealed class DanmakuOverlay : IDisposable
         if (double.IsNaN(top)) top = 0;
 
         double spawnX = Math.Max(left + _dockWidth / 2, _width * MinimumSpawnFraction);
-        bool above = top + _dockHeight / 2 > _height / 2;
-        double bandTop = above ? 0 : top + _dockHeight + BandGap;
-
         _context.Log.Info(string.Format(CultureInfo.InvariantCulture,
-            "锚点：按钮 ({0:0},{1:0} {2:0}×{3:0}) · 出弹 x={4:0} · 弹幕带从 y={5:0} 起（画布 {6:0}×{7:0}）",
-            left, top, _dockWidth, _dockHeight, spawnX, bandTop, _width, _height));
-    }
-
-    // —— 手势：点按 = 展开/收起，长按 = 拖动 ——
-
-    private void OnPointerPressed(object sender, PointerRoutedEventArgs args)
-    {
-        if (_disposed)
-            return;
-        var point = args.GetCurrentPoint(_root);
-        if (!point.Properties.IsLeftButtonPressed)
-            return;
-
-        double left = Canvas.GetLeft(_dock);
-        double top = Canvas.GetTop(_dock);
-        if (double.IsNaN(left)) left = 0;
-        if (double.IsNaN(top)) top = 0;
-
-        // 只接控制条上的按下；画面别处的点击继续往下传（根节点没有背景，本来也不吃）。
-        var position = point.Position;
-        if (position.X < left || position.X > left + _dockWidth ||
-            position.Y < top || position.Y > top + _dockHeight)
-            return;
-
-        _pressed = true;
-        _dragging = false;
-        _pointerOwnsClick = true;
-        _pointerId = args.Pointer.PointerId;
-        // 按下就由控制条抓指针。不抓的话指针一离开控制条，XAML 就不再给根节点派发
-        // PointerMoved（空 Canvas 没有背景，本来就不参与命中测试），拖动只能走前几像素。
-        _captured = false;
-        if (!_captured)
-        {
-            try
-            {
-                _dock.CapturePointer(args.Pointer);
-                _captured = true;
-            }
-            catch (Exception error) when (error is InvalidOperationException or ArgumentException)
-            {
-                _ = error;
-            }
-        }
-        _pressPoint = position;
-        _dragOffsetX = position.X - left;
-        _dragOffsetY = position.Y - top;
-        _longPress?.Start();
-    }
-
-    private void OnPointerMoved(object sender, PointerRoutedEventArgs args)
-    {
-        if (_disposed || !_pressed || args.Pointer.PointerId != _pointerId)
-            return;
-
-        var position = args.GetCurrentPoint(_root).Position;
-
-        if (!_dragging)
-        {
-            // 还没到长按时长就明显移动了：当成手滑，取消长按候选（不会误触拖动，也不会展开）。
-            if (Distance(position, _pressPoint) > DragSlop)
-                _longPress?.Stop();
-            return;
-        }
-
-        if (!_captured)
-        {
-            // 由控制条抓指针：Button 在鼠标移出自己范围时会释放捕获，长按就会被半路取消。
-            try
-            {
-                _dock.CapturePointer(args.Pointer);
-                _captured = true;
-            }
-            catch (Exception error) when (error is InvalidOperationException or ArgumentException)
-            {
-                _ = error;
-            }
-        }
-        MoveDock(position);
-    }
-
-    private void OnLongPressElapsed(DispatcherQueueTimer sender, object args)
-    {
-        if (_disposed || !_pressed)
-            return;
-        _dragging = true;
-        // 拖动态给一个看得见的反馈（按下没松开时也能判断「现在松开是放位置，不是展开」）。
-        _dock.Opacity = 0.85;
-        _context.Log.Info("长按：进入拖动（松开即保存位置，不会切换展开）");
-    }
-
-    private void MoveDock(Point position)
-    {
-        double freeX = Math.Max(0, _width - _dockWidth);
-        double freeY = Math.Max(0, _height - _dockHeight);
-        double x = Math.Clamp(position.X - _dragOffsetX, 0, freeX);
-        double y = Math.Clamp(position.Y - _dragOffsetY, 0, freeY);
-        Canvas.SetLeft(_dock, x);
-        Canvas.SetTop(_dock, y);
-        ApplyAnchor();
+            "锚点：控制条 ({0:0},{1:0} 宽 {2:0}×高 {3:0}) · 出弹 x={4:0} · 弹幕带 0–{5:0}（画布 {6:0}×{7:0}）",
+            left, top, _dockWidth, _dockHeight, spawnX, Math.Max(0, top - BandGap), _width, _height));
     }
 
     /// <summary>
@@ -541,7 +476,7 @@ internal sealed class DanmakuOverlay : IDisposable
     /// 画布自己是 IsHitTestVisible=false（那是"不挡主页"的前提），
     /// 所以这里用一层透明 Border 收点击，再把坐标换算到画布坐标系。
     /// </summary>
-    private async void OnTapLayerTapped(object sender, TappedRoutedEventArgs args)
+    private async void OnTapLayerTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs args)
     {
         if (_disposed || !_expanded || _actions is null)
             return;
@@ -551,9 +486,15 @@ internal sealed class DanmakuOverlay : IDisposable
             var inRoot = args.GetPosition(_root);
             // 画布被 _boardShift 平移过，得反算回画布自己的坐标。
             var inBoard = _root.TransformToVisual(_board.Root).TransformPoint(inRoot);
+            // 这一行是"点击到底有没有到画布"的判据：有它 = 点到了；后面没有命中行 = 位置没落在气泡上。
+            _context.Log.Info(string.Format(CultureInfo.InvariantCulture,
+                "气泡点击：浮层 ({0:0},{1:0}) → 画布 ({2:0},{3:0})", inRoot.X, inRoot.Y, inBoard.X, inBoard.Y));
             var hit = _board.HitTest(inBoard);
             if (hit is null)
+            {
+                _context.Log.Info("气泡点击：这一点没有落在任何气泡上");
                 return;
+            }
 
             _context.Log.Info($"点赞：命中弹幕 {hit.Id}");
             var result = await _actions.LikeAsync(hit.Id).ConfigureAwait(true);
@@ -567,82 +508,7 @@ internal sealed class DanmakuOverlay : IDisposable
         }
     }
 
-    private void OnPointerReleased(object sender, PointerRoutedEventArgs args)
-    {
-        if (!_pressed || args.Pointer.PointerId != _pointerId)
-        {
-            _pointerOwnsClick = false;
-            return;
-        }
-
-        _longPress?.Stop();
-        bool wasDragging = _dragging;
-        _pressed = false;
-        _dragging = false;
-        _captured = false;
-        _dock.Opacity = 1;
-        try
-        {
-            _dock.ReleasePointerCapture(args.Pointer);
-        }
-        catch (Exception error) when (error is InvalidOperationException or ArgumentException)
-        {
-            _ = error;
-        }
-        if (wasDragging)
-        {
-            SavePosition();
-            LogAnchor();
-        }
-        else
-        {
-            Toggle();
-        }
-        // 这一次手势到此为止：放开 Click，让键盘能继续用。
-        _pointerOwnsClick = false;
-    }
-
-    private void OnPointerCanceled(object sender, PointerRoutedEventArgs args)
-    {
-        _context.Log.Info($"指针被取消（dragging={_dragging}）");
-        _longPress?.Stop();
-        _captured = false;
-        if (_dragging)
-        {
-            // 捕获丢了但手已经拖过：把位置存下来，别让人白拖一趟。
-            SavePosition();
-            LogAnchor();
-        }
-        _pressed = false;
-        _dragging = false;
-        _dock.Opacity = 1;
-        _pointerOwnsClick = false;
-    }
-
-    /// <summary>拖动结束：把像素位置换算成比例存进 settings（下次启动、换窗口尺寸都对得上）。</summary>
-    private void SavePosition()
-    {
-        double freeX = Math.Max(0, _width - _dockWidth);
-        double freeY = Math.Max(0, _height - _dockHeight);
-        double x = Canvas.GetLeft(_dock);
-        double y = Canvas.GetTop(_dock);
-        _fractionX = freeX > 0 ? Clamp01(x / freeX) : 0;
-        _fractionY = freeY > 0 ? Clamp01(y / freeY) : 0;
-
-        try
-        {
-            _store.SetNumber(KeyX, Math.Round(_fractionX, 4));
-            _store.SetNumber(KeyY, Math.Round(_fractionY, 4));
-            _store.Save();
-            _context.Log.Info($"按钮位置已保存：{_fractionX:0.##}/{_fractionY:0.##}（左上到右下的比例）");
-        }
-        catch (Exception error) when (error is UnauthorizedAccessException or ArgumentException)
-        {
-            _context.Log.Error("按钮位置保存失败", error);
-        }
-    }
-
-    // —— 展开菜单：历史 / 发送 / 点赞 ——
+    // —— 历史 ——
 
     private void ShowHistory()
     {
@@ -662,17 +528,23 @@ internal sealed class DanmakuOverlay : IDisposable
     private Flyout BuildHistoryFlyout()
     {
         var list = new StackPanel { Spacing = 4, MinWidth = 260, MaxWidth = 360 };
-        var status = new TextBlock { FontSize = 11, Foreground = _context.Brush("MutedBrush"), TextWrapping = TextWrapping.Wrap };
-        var flyout = new Flyout { Placement = FlyoutPlacementMode.Top, Content = new StackPanel { Spacing = 6, Children = { list, status } } };
+        var status = new TextBlock
+        {
+            FontSize = 11,
+            Foreground = _context.Brush("MutedBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var flyout = new Flyout
+        {
+            Placement = FlyoutPlacementMode.Top,
+            Content = new StackPanel { Spacing = 6, Children = { list, status } },
+        };
 
         _historyList = list;
         _historyStatus = status;
         status.Text = Text("pluginsDanmakuLoading", "读取中…");
         return flyout;
     }
-
-    private StackPanel? _historyList;
-    private TextBlock? _historyStatus;
 
     private async void LoadHistoryAsync()
     {
@@ -701,102 +573,85 @@ internal sealed class DanmakuOverlay : IDisposable
         }
     }
 
-    private void ShowSend()
+    // —— 发送（输入框常驻，回车或「发送」按钮都走这里） ——
+
+    private async Task SendInlineAsync()
     {
-        if (!_actions.SendEnabled)
-        {
-            _context.Log.Warn("发送未开启（allowSend=false），入口保持禁用");
+        if (_actions is null || !_actions.SendEnabled)
             return;
-        }
+        string text = _inlineSend.Text.Trim();
+        if (text.Length == 0)
+            return;
+
+        _inlineSend.IsEnabled = false;
+        _sendButton.IsEnabled = false;
         try
         {
-            if (_sendFlyout is null)
-                _sendFlyout = BuildSendFlyout();
-            _sendFlyout.ShowAt(_sendButton);
-            _sendBox?.Focus(FocusState.Programmatic);
+            var result = await _actions.SendAsync(text,
+                _pendingMentions.Count > 0 ? _pendingMentions.ToArray() : null).ConfigureAwait(true);
+            _context.Log.Info($"发送结果：{result.Outcome}" +
+                (result.Detail.Length > 0 ? $"（{result.Detail}）" : string.Empty));
+            if (result.Outcome is DanmakuSendOutcome.Sent)
+            {
+                _inlineSend.Text = string.Empty;
+                _pendingMentions.Clear();
+            }
         }
-        catch (Exception error)
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException
+                                          or System.Runtime.InteropServices.COMException)
         {
-            _context.Log.Error("打开发送面板失败", error);
+            _context.Log.Error("发送失败", error);
+        }
+        finally
+        {
+            RefreshSendAvailability();
         }
     }
 
-    private TextBox? _sendBox;
-    private StackPanel? _mentionList;
-    private TextBlock? _sendStatus;
-
-    private Flyout BuildSendFlyout()
-    {
-        _sendBox = new TextBox
-        {
-            PlaceholderText = Text("pluginsDanmakuSendPlaceholder", "发一条弹幕（1–60 字）"),
-            MinWidth = 260,
-            AcceptsReturn = false,
-        };
-        AutomationProperties.SetAutomationId(_sendBox, "DanmakuSendInput");
-        _sendBox.TextChanged += (_, _) => ScheduleMentionSearch();
-
-        _mentionList = new StackPanel { Spacing = 2 };
-        _sendStatus = new TextBlock
-        {
-            FontSize = 11,
-            Foreground = _context.Brush("MutedBrush"),
-            TextWrapping = TextWrapping.Wrap,
-        };
-
-        var submit = new Button { Content = Text("pluginsDanmakuSend", "发送"), MinHeight = 30 };
-        submit.Click += async (_, _) => await SendCurrentAsync().ConfigureAwait(true);
-
-        var body = new StackPanel { Spacing = 6 };
-        body.Children.Add(_sendBox);
-        body.Children.Add(_mentionList);
-        body.Children.Add(submit);
-        body.Children.Add(_sendStatus);
-        return new Flyout { Placement = FlyoutPlacementMode.Top, Content = body };
-    }
-
+    /// <summary>输入框里打 <c>@</c>：300ms 去抖后问动作层要候选，点一条就补全。</summary>
     private void ScheduleMentionSearch()
     {
-        string text = _sendBox?.Text ?? string.Empty;
-        int at = text.LastIndexOf('@');
-        if (at < 0 || _dispatcher is null)
+        if (_dispatcher is null || _mentionDebounce is null)
+            return;
+        string text = _inlineSend.Text ?? string.Empty;
+        if (text.LastIndexOf('@') < 0)
         {
-            _mentionList?.Children.Clear();
-            _mentionUids.Clear();
+            _mentionFlyout?.Hide();
             return;
         }
-        string query = text[(at + 1)..];
-        if (query.Contains(' ') || query.Length > 24)
-            return;
-
-        _mentionDebounce ??= _dispatcher.CreateTimer();
         _mentionDebounce.Stop();
-        _mentionDebounce.Interval = TimeSpan.FromMilliseconds(300);
-        _mentionDebounce.IsRepeating = false;
-        _mentionDebounce.Tick -= OnMentionDebounceElapsed;
-        _mentionDebounce.Tick += OnMentionDebounceElapsed;
         _mentionDebounce.Start();
     }
 
     private async void OnMentionDebounceElapsed(DispatcherQueueTimer sender, object args)
     {
-        string text = _sendBox?.Text ?? string.Empty;
+        string text = _inlineSend.Text ?? string.Empty;
         int at = text.LastIndexOf('@');
-        if (at < 0 || _mentionList is null)
+        if (at < 0)
             return;
-        string query = text[(at + 1)..].Trim();
+        string query = text[(at + 1)..];
+        if (query.Contains(' ') || query.Length > 24)
+            return;
 
         var result = await _actions.SearchMentionsAsync(query, _lifetime.Token).ConfigureAwait(true);
-        if (_disposed || _mentionList is null || result.Outcome != DanmakuMentionsOutcome.Ok)
+        if (_disposed || result.Outcome != DanmakuMentionsOutcome.Ok || result.Entries.Count == 0)
             return;
 
-        _mentionList.Children.Clear();
-        _mentionUids.Clear();
+        if (_mentionFlyout is null)
+        {
+            _mentionList = new StackPanel { Spacing = 2, MinWidth = 200 };
+            _mentionFlyout = new Flyout
+            {
+                Placement = FlyoutPlacementMode.Top,
+                Content = _mentionList,
+            };
+        }
+        _mentionList!.Children.Clear();
         foreach (var entry in result.Entries.Take(5))
         {
             var item = new Button
             {
-                Content = entry.IsBot ? $"@哦鲸鲸" : $"@{entry.Nickname}",
+                Content = entry.IsBot ? "@哦鲸鲸" : $"@{entry.Nickname}",
                 MinHeight = 26,
                 FontSize = 12,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -805,70 +660,21 @@ internal sealed class DanmakuOverlay : IDisposable
             var captured = entry;
             item.Click += (_, _) => InsertMention(captured);
             _mentionList.Children.Add(item);
-            _mentionUids.Add(entry.Uid);
         }
+        _mentionFlyout.ShowAt(_inlineSend);
     }
 
     private void InsertMention(DanmakuMention mention)
     {
-        if (_sendBox is null)
-            return;
-        string text = _sendBox.Text;
+        string text = _inlineSend.Text ?? string.Empty;
         int at = text.LastIndexOf('@');
         if (at < 0)
             return;
-        _sendBox.Text = text[..at] + "@" + mention.Nickname + " ";
-        _sendBox.SelectionStart = _sendBox.Text.Length;
+        _inlineSend.Text = text[..at] + "@" + mention.Nickname + " ";
+        _inlineSend.SelectionStart = _inlineSend.Text.Length;
         _pendingMentions.Add(mention.Uid);
-        _mentionList?.Children.Clear();
+        _mentionFlyout?.Hide();
     }
-
-    private readonly List<int> _pendingMentions = [];
-
-    private async Task SendCurrentAsync()
-    {
-        if (_sendBox is null || _sendStatus is null || !_actions.SendEnabled)
-            return;
-
-        string text = _sendBox.Text.Trim();
-        if (text.Length == 0)
-        {
-            _sendStatus.Text = Text("pluginsDanmakuSendEmpty", "先写点什么");
-            return;
-        }
-
-        _sendStatus.Text = Text("pluginsDanmakuSending", "发送中…");
-        var result = await _actions.SendAsync(text, _pendingMentions.Count > 0 ? _pendingMentions.ToArray() : null,
-            null, _lifetime.Token).ConfigureAwait(true);
-        if (_disposed || _sendStatus is null)
-            return;
-
-        switch (result.Outcome)
-        {
-            case DanmakuSendOutcome.Sent:
-                _sendBox.Text = string.Empty;
-                _pendingMentions.Clear();
-                _sendStatus.Text = string.IsNullOrWhiteSpace(result.BotReplyStatus)
-                    ? Text("pluginsDanmakuSent", "发出去了")
-                    : Text("pluginsDanmakuSentBot", "发出去了，哦鲸鲸正在准备回答");
-                _context.Log.Info($"弹幕已发送：{result.Detail}");
-                break;
-            case DanmakuSendOutcome.PendingReview:
-                _sendStatus.Text = Text("pluginsDanmakuSentReview", "含链接，等待站点复核（最长 2 分钟）");
-                _context.Log.Info($"弹幕进入链接复核：token={result.ReviewToken}");
-                break;
-            default:
-                _sendStatus.Text = result.Detail;
-                _context.Log.Warn($"弹幕发送未成功：{result.Outcome} — {result.Detail}");
-                break;
-        }
-    }
-
-    private static double Distance(Point a, Point b) =>
-        Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
-
-    private static double Clamp01(double value) =>
-        double.IsNaN(value) ? 0 : Math.Clamp(value, 0, 1);
 
     /// <summary>
     /// 宿主文案；拿不到（词表里没有这个键）就用中文兜底，别让按钮上出现一个键名。
@@ -896,26 +702,22 @@ internal sealed class DanmakuOverlay : IDisposable
             _ = error;
         }
 
-        foreach (var timer in new[] { _longPress, _mentionDebounce })
+        if (_mentionDebounce is not null)
         {
-            if (timer is null)
-                continue;
             try
             {
-                timer.Stop();
-                timer.Tick -= OnLongPressElapsed;
-                timer.Tick -= OnMentionDebounceElapsed;
+                _mentionDebounce.Stop();
+                _mentionDebounce.Tick -= OnMentionDebounceElapsed;
             }
             catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException)
             {
                 // 调度器已经跟着窗口走了。
             }
+            _mentionDebounce = null;
         }
-        _longPress = null;
-        _mentionDebounce = null;
 
         _historyFlyout?.Hide();
-        _sendFlyout?.Hide();
+        _mentionFlyout?.Hide();
 
         // 交还命中测试：宿主停用插件后，这块整窗容器不能再吃鼠标。
         _context.SetHitTestVisible(false);
