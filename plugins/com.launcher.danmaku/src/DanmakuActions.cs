@@ -69,6 +69,12 @@ internal sealed class DanmakuActions : IDisposable
     private readonly Func<string> _streamUrl;
     private readonly IPluginAccount? _account;
     private readonly EventHandler? _accountChanged;
+
+    /// <summary>
+    /// 发送链专用的客户端（nonce 与 POST 必须共用一个 Cookie 容器，否则站点当成两个访客）。
+    /// 账号身份变化时丢掉重建。
+    /// </summary>
+    private HttpClient? _sendClient;
     private readonly object _gate = new();
     private readonly Queue<long> _likeStamps = new();
     private readonly HashSet<string> _likedIds = new(StringComparer.OrdinalIgnoreCase);
@@ -91,7 +97,12 @@ internal sealed class DanmakuActions : IDisposable
         // 账号换了（登录 / 退出 / 换人）要能跟着回落或切过去，而不是等下次挂载。
         if (account is not null)
         {
-            _accountChanged = (_, _) => LogAccountChannel("账号变化");
+            _accountChanged = (_, _) =>
+        {
+            // 身份变了，旧客户端的 Cookie 与身份头都不再适用。
+            ResetSendClient();
+            LogAccountChannel("账号变化");
+        };
             account.Changed += _accountChanged;
         }
         LogAccountChannel("账号通道");
@@ -107,6 +118,19 @@ internal sealed class DanmakuActions : IDisposable
     /// 记一行「这条通道现在走谁」。只写身份状态，令牌不存在这个类里 ——
     /// <see cref="IPluginAccount"/> 根本没有返回令牌的成员。
     /// </summary>
+    private void ResetSendClient()
+    {
+        try
+        {
+            _sendClient?.Dispose();
+        }
+        catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException)
+        {
+            _ = error;
+        }
+        _sendClient = null;
+    }
+
     private void LogAccountChannel(string reason)
     {
         if (_account is null)
@@ -704,7 +728,10 @@ internal sealed class DanmakuActions : IDisposable
                 }
             }
 
-            using HttpClient client = authorized ?? _http.CreateClient();
+            // 同一次发送必须**复用同一个客户端**：nonce 与随后的 POST 要落在同一个 Cookie 容器里。
+            // 以前每次请求都新建 HttpClient（新容器），站点看到的是两个不同的访客会话，
+            // 于是 nonce 对不上 → 409 stale_request，重试也一样，表现成「账号请求已失效」。
+            HttpClient client = _sendClient ??= (authorized ?? _http.CreateClient());
             using var request = new HttpRequestMessage(method, url);
             if (json is not null)
                 request.Content = new StringContent(json, Encoding.UTF8, "application/json");
