@@ -1143,6 +1143,223 @@ catch (Exception error) when (error is IOException or UnauthorizedAccessExceptio
     // 临时目录删不掉不影响结论。
 }
 
+// ---- 参数透传、自定义仓库透传、硬件仅提示、崩溃诊断脱敏回归检查 ----
+{
+    var passThroughContractVersion = new RepositoryVersion
+    {
+        Name = "20261205_1",
+        Settings =
+        [
+            new RepositorySetting
+            {
+                Key = "resolution",
+                Type = "select",
+                DefaultValue = "1440",
+                Options = ["1440", "1080to1440", "4k"],
+                Apply = new RepositorySettingApply { Kind = "argument", Name = "--res" },
+            },
+            new RepositorySetting
+            {
+                Key = "dlss",
+                Type = "select",
+                DefaultValue = "quality",
+                Options = ["off", "quality", "balanced", "performance"],
+                Apply = new RepositorySettingApply { Kind = "argument", Name = "--dlss" },
+            },
+            new RepositorySetting
+            {
+                Key = "fgType",
+                Type = "select",
+                DefaultValue = "auto",
+                Options = ["auto", "dlss", "fsr", "fsr4"],
+                Apply = new RepositorySettingApply { Kind = "argument", Name = "--fg-type" },
+            },
+            new RepositorySetting
+            {
+                Key = "fps",
+                Type = "integer",
+                DefaultValue = "1000",
+                Min = 1,
+                Max = 1000,
+                Apply = new RepositorySettingApply { Kind = "argument", Name = "--fps" },
+            },
+            new RepositorySetting
+            {
+                Key = "seriesS",
+                Type = "boolean",
+                DefaultValue = "false",
+                Apply = new RepositorySettingApply { Kind = "argument", Value = "--series-s" },
+            },
+        ],
+        Launch = new RepositoryLaunchSpec
+        {
+            Executable = "darner.exe",
+            WorkingDirectory = "{installDir}",
+            Arguments = ["play", "{gameExe}"],
+            Environment = new Dictionary<string, string> { ["DARNER_HOME"] = "{dataDir}" },
+        },
+        ShaderCache = new RepositoryShaderCache
+        {
+            Supported = true,
+            EnvironmentVariable = "DARNER_CACHE_DIR",
+            DefaultPath = "{cacheDir}",
+        },
+    };
+
+    var globalParams = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["res"] = "4k",
+        ["dlss"] = "balanced",
+        ["fgType"] = "fsr4",
+        ["framegen"] = "3",
+        ["fps"] = "120",
+        ["seriesS"] = "true",
+    };
+    var overrides = LauncherVersionContract.BuildLaunchOverrides(
+        passThroughContractVersion, new Dictionary<string, string>(), globalParams);
+    var context = new VersionContractContext
+    {
+        InstallDir = @"D:\Ports\Darner",
+        GameDir = @"D:\Games\GTA6",
+        GameExe = @"D:\Games\GTA6\game_scarlett_master.exe",
+        CacheDir = @"D:\Cache\Darner",
+        DataDir = @"D:\Data\LauncherVI",
+        UserCacheDir = @"D:\Data\LauncherVI\cache",
+        RepoSlug = "TrustNo1-Darner",
+        Overrides = overrides,
+    };
+    var plan = LauncherVersionContract.BuildLaunchPlan(
+        passThroughContractVersion,
+        context,
+        out string planErr,
+        new LauncherVersionContract.ContractLaunchExtras
+        {
+            Framegen = 3,
+            SupportsSet = true,
+            Sets = [new KeyValuePair<string, string>("CUSTOM_VAR", "42")],
+            Args = ["--extra-dir={gameDir}", "--custom-flag"],
+        });
+    Check(plan is not null && planErr.Length == 0, "contract launch plan builds with full params");
+    if (plan is not null)
+    {
+        Check(plan.Args.SequenceEqual([
+            "play", @"D:\Games\GTA6\game_scarlett_master.exe",
+            "--res", "4k",
+            "--dlss", "balanced",
+            "--fg-type", "fsr4",
+            "--fps", "120",
+            "--series-s",
+            "--framegen", "3",
+            "--set", "CUSTOM_VAR=42",
+            @"--extra-dir=D:\Games\GTA6",
+            "--custom-flag",
+        ]), "contract launch plan preserves all CLI switches, --framegen, --set, and expanded ExtraArgs");
+    }
+
+    var envFallbackPlan = LauncherVersionContract.BuildLaunchPlan(
+        passThroughContractVersion,
+        context,
+        out _,
+        new LauncherVersionContract.ContractLaunchExtras
+        {
+            Framegen = 0,
+            SupportsSet = false,
+            Sets = [new KeyValuePair<string, string>("CUSTOM_ENV_KEY", "abc")],
+        });
+    Check(envFallbackPlan is not null
+        && envFallbackPlan.Env.TryGetValue("CUSTOM_ENV_KEY", out string? envSetVal)
+        && envSetVal == "abc",
+        "SupportsSet=false falls back to environment variable pass-through for --set pairs");
+
+    // 自定义本地仓库透传：默认不附加；开启后透传且手写开关优先
+    var (plainLocalArgs, plainLocalEnv) = LauncherLocalRepository.BuildEffectiveLaunch(
+        @"D:\Local\darner.exe",
+        ["play", "{gameExe}"],
+        @"D:\Games\GTA6",
+        @"D:\Games\GTA6\game.exe",
+        new Dictionary<string, string> { ["MANUAL"] = "1" },
+        passThrough: null);
+    Check(plainLocalArgs.SequenceEqual(["play", @"D:\Games\GTA6\game.exe"])
+        && plainLocalEnv["MANUAL"] == "1",
+        "local repo without passThrough preserves only manual arguments and env");
+
+    var localPass = new LauncherLocalRepository.LocalLaunchPassThrough
+    {
+        Res = "1080to1440",
+        Dlss = "quality",
+        FgType = "dlss",
+        Framegen = 2,
+        Fps = 144,
+        RayTracing = "high",
+        TextureQuality = "ultra",
+        VSync = "off",
+        SeriesS = true,
+        ExtraSets = [new KeyValuePair<string, string>("LOCAL_SET", "9")],
+        ExtraArgs = ["--local-extra={gameDir}"],
+    };
+    var (cliPassArgs, _) = LauncherLocalRepository.BuildEffectiveLaunch(
+        @"D:\Local\darner.exe",
+        ["play", "{gameExe}", "--res", "4k"],
+        @"D:\Games\GTA6",
+        @"D:\Games\GTA6\game.exe",
+        null,
+        localPass);
+    Check(cliPassArgs.SequenceEqual([
+        "play", @"D:\Games\GTA6\game.exe", "--res", "4k",
+        "--dlss", "quality", "--fg-type", "dlss", "--framegen", "2",
+        "--fps", "144", "--series-s", "--set", "LOCAL_SET=9", @"--local-extra=D:\Games\GTA6",
+    ]), "local repo passThrough appends switches without overriding manual --res 4k");
+
+    var (leoArgs, leoEnv) = LauncherLocalRepository.BuildEffectiveLaunch(
+        @"D:\Local\leonida.exe",
+        ["run", "{gameExe}", "--execute"],
+        @"D:\Games\GTA6",
+        @"D:\Games\GTA6\game.exe",
+        new Dictionary<string, string> { ["LEONIDA_FPS_CAP"] = "60" },
+        localPass);
+    Check(leoArgs.Contains("--console") && leoArgs.Contains("series-s")
+        && leoEnv["LEONIDA_OUTPUT"] == "2560x1440"
+        && leoEnv["LEONIDA_UPSCALE"] == "dlss"
+        && leoEnv["LEONIDA_FRAME_GEN"] == "2"
+        && leoEnv["LEONIDA_HW_RT"] == "1"
+        && leoEnv["LEONIDA_TEARING"] == "1"
+        && leoEnv["LEONIDA_FPS_CAP"] == "60",
+        "local leonida.exe passThrough maps LEONIDA_* env without overwriting manual LEONIDA_FPS_CAP");
+
+    // 硬件感知仅做提示，不拦截
+    var passThroughAmdOnly = new[] { new GpuAdapter("AMD", "Radeon RX 7900 XTX", "RDNA 3", "Radeon RX 7900 XTX") };
+    var passThroughNvidiaOnly = new[] { new GpuAdapter("Nvidia", "GeForce RTX 40", "Ada", "GeForce RTX 40") };
+    Check(LauncherGpuInventory.DlssAdvisoryKey("quality", passThroughAmdOnly) == "launchParamsDlssNonNvidiaHint",
+        "AMD GPU gets advisory hint key for DLSS");
+    Check(LauncherGpuInventory.DlssAdvisoryKey("quality", []) is null,
+        "unknown GPU list emits no false DLSS advisory");
+    Check(LauncherGpuInventory.FgTypeAdvisoryKey("fsr4", passThroughNvidiaOnly) == "launchParamsFgFsr4Hint",
+        "non-RDNA4 GPU gets advisory hint key for FSR 4");
+
+    // 崩溃诊断脱敏：剥离个人路径和 token，保留参数透传证据
+    string sanitized = LauncherDiagnostics.SanitizeText(
+        @"Running C:\Users\Alice\AppData\Local\LauncherVI\ports\darner.exe --res 1440 Bearer secretToken123 D:\MyGames\GTA6\game.exe",
+        gameDir: @"D:\MyGames\GTA6",
+        localAppData: @"C:\Users\Alice\AppData\Local",
+        userProfile: @"C:\Users\Alice",
+        tempDir: @"C:\Users\Alice\AppData\Local\Temp",
+        userName: "Alice");
+    Check(!sanitized.Contains("Alice", StringComparison.OrdinalIgnoreCase)
+        && !sanitized.Contains("secretToken123", StringComparison.Ordinal)
+        && sanitized.Contains("<GAME_DIR>")
+        && sanitized.Contains("<LOCALAPPDATA>")
+        && sanitized.Contains("--res 1440"),
+        "diagnostic sanitization removes user path and tokens while keeping launch flags");
+
+    string report = LauncherDiagnostics.BuildCrashReport(
+        "0.2.1-alpha.2", "TrustNo1/Darner", "20261205_1", unchecked((int)0xC0000005),
+        "Access Violation", @"D:\MyGames\GTA6\repo\darner.exe",
+        ["play", "--res", "4k"],
+        new Dictionary<string, string> { ["DARNER_HOME"] = @"C:\Users\Alice\AppData\Local\LauncherVI" },
+        ["note"], "NVIDIA GeForce RTX 40 · Ada", ["line1 Bearer abc"], @"D:\MyGames\GTA6");
+    Check(report.Contains("0xC0000005") && report.Contains("--res 4k") && !report.Contains("abc"),
+        "crash diagnostic report includes exit code & pass-through args while redacting secrets");
+}
 
 Console.WriteLine($"PASS: {passed} repository build checks");
 if (failures > 0)

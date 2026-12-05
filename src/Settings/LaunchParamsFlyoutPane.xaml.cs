@@ -35,13 +35,7 @@ public sealed partial class LaunchParamsFlyoutPane : UserControl
     /// 帧生成倍率。0 = 关闭，2/3/4 = 多帧生成。
     /// 50 系（Blackwell）原生支持 2 倍以上多帧生成；其它卡可以选，但会给出兼容性提示。
     /// </summary>
-    private static readonly (string Key, int Value)[] FramegenModes =
-    [
-        ("launchParamsFgMultiOff", 0),
-        ("launchParamsFgMulti2x", 2),
-        ("launchParamsFgMulti3x", 3),
-        ("launchParamsFgMulti4x", 4),
-    ];
+    private static readonly (string Key, int Value)[] FramegenModes = LauncherOptionSets.FramegenMultipliers;
 
     private Storyboard? _activeStoryboard;
     private bool _isOpen;
@@ -80,6 +74,8 @@ public sealed partial class LaunchParamsFlyoutPane : UserControl
     {
         _text = text.Get;
         PaneHeading.Text = Text("paramsFlyoutHeading");
+        PerRepoLabel.Text = Text("launchParamsPerRepoTitle");
+        PerRepoHint.Text = Text("launchParamsPerRepoHint");
         ResLabel.Text = Text("launchParamsResolution");
         DlssLabel.Text = Text("launchParamsDlss");
         RayTracingLabel.Text = Text("launchParamsRayTracing");
@@ -92,6 +88,7 @@ public sealed partial class LaunchParamsFlyoutPane : UserControl
         SeriesSHint.Text = Text("launchParamsSeriesSHint");
         ApplyHint.Text = Text("paramsFlyoutApplyHint");
         ApplyButton.Content = Text("paramsFlyoutApply");
+        AutomationProperties.SetName(PerRepoToggle, Text("launchParamsPerRepoTitle"));
         AutomationProperties.SetName(CloseButton, Text("close"));
         AutomationProperties.SetName(ApplyButton, Text("paramsFlyoutApply"));
         FillSelectors();
@@ -146,6 +143,8 @@ public sealed partial class LaunchParamsFlyoutPane : UserControl
         CloseButton.FocusVisualPrimaryBrush = (Brush)Resources["FpAccentBrush"];
         CloseButton.FocusVisualSecondaryBrush = (Brush)Resources["FpAccentSoftBrush"];
         FpsValue.Foreground = (Brush)Resources["FpTextBrush"];
+        DlssHint.Foreground = (Brush)Resources["FpMutedBrush"];
+        FgTypeHint.Foreground = (Brush)Resources["FpMutedBrush"];
         FramegenHint.Foreground = (Brush)Resources["FpMutedBrush"];
         ApplyHint.Foreground = (Brush)Resources["FpMutedBrush"];
 
@@ -362,10 +361,14 @@ public sealed partial class LaunchParamsFlyoutPane : UserControl
     /// <summary>从运行时设置回填控件；调用方保证在 UI 线程。</summary>
     internal void Refresh()
     {
-        var p = LauncherRuntime.Settings.Params;
+        var settings = LauncherRuntime.Settings;
+        string repo = settings.Ui.SelectedRepo;
+        var p = settings.EffectiveParamsFor(repo);
         _loading = true;
         try
         {
+            PerRepoToggle.IsEnabled = LauncherSettings.SupportsRepoParamsOverride(repo);
+            PerRepoToggle.IsOn = settings.HasRepoParamsOverride(repo);
             SelectByValue(ResSelector, p.Res);
             SelectByValue(DlssSelector, p.Dlss);
             SelectByValue(RayTracingSelector, p.RayTracing);
@@ -381,7 +384,7 @@ public sealed partial class LaunchParamsFlyoutPane : UserControl
         {
             _loading = false;
         }
-        UpdateFramegenHint();
+        UpdateAdvisoryHints();
     }
 
     private static void SelectByValue(ComboBox combo, string value)
@@ -397,6 +400,21 @@ public sealed partial class LaunchParamsFlyoutPane : UserControl
         combo.SelectedIndex = 0;
     }
 
+    private void UpdateAdvisoryHints()
+    {
+        string? dlss = (DlssSelector.SelectedItem as ComboBoxItem)?.Tag as string;
+        string? dlssKey = LauncherGpuInventory.DlssAdvisoryKey(dlss);
+        DlssHint.Text = dlssKey is null ? string.Empty : Text(dlssKey);
+        DlssHint.Visibility = dlssKey is null ? Visibility.Collapsed : Visibility.Visible;
+
+        string? fgType = (FgTypeSelector.SelectedItem as ComboBoxItem)?.Tag as string;
+        string? fgKey = LauncherGpuInventory.FgTypeAdvisoryKey(fgType);
+        FgTypeHint.Text = fgKey is null ? string.Empty : Text(fgKey);
+        FgTypeHint.Visibility = fgKey is null ? Visibility.Collapsed : Visibility.Visible;
+
+        UpdateFramegenHint();
+    }
+
     /// <summary>
     /// 50 系（Blackwell）原生支持 2 倍以上多帧生成，其它卡选择多倍率时会提示可能不生效。
     /// 检测不到显卡时按「未知」处理，不阻塞用户选择。
@@ -406,7 +424,12 @@ public sealed partial class LaunchParamsFlyoutPane : UserControl
         int multiplier = GetFramegenMultiplier();
         if (multiplier <= 0)
         {
-            FramegenHint.Text = Text("launchParamsFgMultiplierOffHint");
+            string? fgType = (FgTypeSelector.SelectedItem as ComboBoxItem)?.Tag as string;
+            bool explicitBackend = !string.IsNullOrEmpty(fgType)
+                && !string.Equals(fgType, "auto", StringComparison.OrdinalIgnoreCase);
+            FramegenHint.Text = Text(explicitBackend
+                ? "launchParamsFgMultiplierNeededHint"
+                : "launchParamsFgMultiplierOffHint");
             return;
         }
 
@@ -419,12 +442,36 @@ public sealed partial class LaunchParamsFlyoutPane : UserControl
     private int GetFramegenMultiplier() =>
         FramegenSelector.SelectedItem is ComboBoxItem item && item.Tag is int value ? value : 0;
 
+    private void PerRepo_Toggled(object sender, RoutedEventArgs args)
+    {
+        if (_loading)
+            return;
+        SoundRequested?.Invoke(this, "toggle");
+        var settings = LauncherRuntime.Settings;
+        settings.SetRepoParamsOverride(settings.Ui.SelectedRepo, PerRepoToggle.IsOn);
+        LauncherSettingsStore.Save(settings);
+        Refresh();
+        ParamsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     private void Res_Changed(object sender, SelectionChangedEventArgs args) => CommitIfReady();
-    private void Dlss_Changed(object sender, SelectionChangedEventArgs args) => CommitIfReady();
+    private void Dlss_Changed(object sender, SelectionChangedEventArgs args)
+    {
+        if (_loading)
+            return;
+        UpdateAdvisoryHints();
+        CommitIfReady();
+    }
     private void RayTracing_Changed(object sender, SelectionChangedEventArgs args) => CommitIfReady();
     private void TextureQuality_Changed(object sender, SelectionChangedEventArgs args) => CommitIfReady();
     private void VSync_Changed(object sender, SelectionChangedEventArgs args) => CommitIfReady();
-    private void FgType_Changed(object sender, SelectionChangedEventArgs args) => CommitIfReady();
+    private void FgType_Changed(object sender, SelectionChangedEventArgs args)
+    {
+        if (_loading)
+            return;
+        UpdateAdvisoryHints();
+        CommitIfReady();
+    }
 
     private void Framegen_Changed(object sender, SelectionChangedEventArgs args)
     {
@@ -450,7 +497,7 @@ public sealed partial class LaunchParamsFlyoutPane : UserControl
         if (_loading)
             return;
         var settings = LauncherRuntime.Settings;
-        var p = settings.Params;
+        var p = settings.EffectiveParamsFor(settings.Ui.SelectedRepo);
         p.Res = (ResSelector.SelectedItem as ComboBoxItem)?.Tag as string ?? p.Res;
         p.Dlss = (DlssSelector.SelectedItem as ComboBoxItem)?.Tag as string ?? p.Dlss;
         p.RayTracing = (RayTracingSelector.SelectedItem as ComboBoxItem)?.Tag as string ?? p.RayTracing;

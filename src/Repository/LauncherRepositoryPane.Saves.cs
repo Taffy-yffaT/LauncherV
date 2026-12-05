@@ -32,6 +32,7 @@ public sealed partial class LauncherRepositoryPane
         SavesRefreshButton.Click += SavesRefresh_Click;
         SavesBrowseButton.Click += SavesBrowseButton_Click;
         SaveRevealActionButton.Click += SaveRevealActionButton_Click;
+        SaveExportSlotActionButton.Click += (_, _) => _ = ExportSelectedSlotAsync();
         SaveSetActiveActionButton.Click += SaveSetActiveActionButton_Click;
         SaveDeleteActionButton.Click += SaveDeleteActionButton_Click;
     }
@@ -98,6 +99,7 @@ public sealed partial class LauncherRepositoryPane
         string action = Get(active ? "savesReapplyAction" : "savesSetActiveAction");
         SaveSetActiveActionButton.Content = action;
         AutomationProperties.SetName(SaveRevealActionButton, Get("savesRevealAction"));
+        AutomationProperties.SetName(SaveExportSlotActionButton, Get("savesExportSlotAction"));
         AutomationProperties.SetName(SaveSetActiveActionButton, action);
         AutomationProperties.SetName(SaveDeleteActionButton, Get("savesDeleteAction"));
     }
@@ -194,6 +196,44 @@ public sealed partial class LauncherRepositoryPane
 
             _savesBusy = true;
             var result = LauncherSaves.Export(LauncherRuntime.Settings, SavesDirNow(), file.Path);
+            ShowSavesNoticeText(result.Ok
+                ? string.Format(Get("savesExportDone"), result.Imported)
+                : result.Error ?? string.Empty);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException
+                                          or System.Runtime.InteropServices.COMException)
+        {
+            ShowSavesNoticeText(error.Message);
+        }
+        finally
+        {
+            _savesBusy = false;
+        }
+    }
+
+    private async Task ExportSelectedSlotAsync()
+    {
+        if (_savesBusy || _selectedSaveId.Length == 0)
+            return;
+        try
+        {
+            string safeSlot = string.Concat(_selectedSaveId.Take(32).Select(c =>
+                char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '-'));
+            var picker = new Windows.Storage.Pickers.FileSavePicker
+            {
+                SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary,
+                SuggestedFileName = $"vi-save-{safeSlot}-{DateTime.Now:yyyyMMdd-HHmm}",
+            };
+            picker.FileTypeChoices.Add("ZIP", [".zip"]);
+            if (App.MainWindowHandle() is { } handle && handle != IntPtr.Zero)
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
+            var file = await picker.PickSaveFileAsync();
+            if (file is null)
+                return;
+
+            _savesBusy = true;
+            string sourceDir = _selectedSaveRoot.Length > 0 ? _selectedSaveRoot : SavesDirNow();
+            var result = LauncherSaves.Export(LauncherRuntime.Settings, sourceDir, file.Path, [_selectedSaveId]);
             ShowSavesNoticeText(result.Ok
                 ? string.Format(Get("savesExportDone"), result.Imported)
                 : result.Error ?? string.Empty);

@@ -20,12 +20,19 @@ public sealed partial class LaunchParamsPane : UserControl
     // 不再由各 Pane 各写一份。
     private static readonly (string Key, string Value)[] Resolutions = LauncherOptionSets.Resolutions;
     private static readonly (string Key, string Value)[] DlssModes = LauncherOptionSets.DlssModes;
+    private static readonly (string Key, string Value)[] RayTracingModes = LauncherOptionSets.RayTracingModes;
+    private static readonly (string Key, string Value)[] TextureQualityModes = LauncherOptionSets.TextureQualityModes;
+    private static readonly (string Key, string Value)[] VSyncModes = LauncherOptionSets.VSyncModes;
     private static readonly (string Key, string Value)[] FramegenModes = LauncherOptionSets.FgTypes;
+    private static readonly (string Key, int Value)[] FramegenMultipliers = LauncherOptionSets.FramegenMultipliers;
 
     private Func<string, string> _loc = key => key;
     private bool _loading = true;
     private LauncherText? _text;
     private RepositoryCatalog? _optionCatalog;
+
+    private static LaunchParamsSettings CurrentParams =>
+        LauncherRuntime.Settings.EffectiveParamsFor(LauncherRuntime.Settings.Ui.SelectedRepo);
 
     public LaunchParamsPane()
     {
@@ -43,9 +50,15 @@ public sealed partial class LaunchParamsPane : UserControl
         UpdateRepositoryOptionsState();
         PictureTitle.Text = _loc("launchParamsPictureTitle");
         PictureHint.Text = _loc("launchParamsPictureHint");
+        PerRepoTitle.Text = _loc("launchParamsPerRepoTitle");
+        PerRepoHint.Text = _loc("launchParamsPerRepoHint");
         ResLabel.Text = _loc("launchParamsResolution");
         DlssLabel.Text = _loc("launchParamsDlss");
+        RayTracingLabel.Text = _loc("launchParamsRayTracing");
+        TextureQualityLabel.Text = _loc("launchParamsTextureQuality");
+        VSyncLabel.Text = _loc("launchParamsVSync");
         FramegenLabel.Text = _loc("launchParamsFramegen");
+        FramegenMultiplierLabel.Text = _loc("launchParamsFramegenMultiplier");
         FpsLabel.Text = _loc("launchParamsFpsLimit");
         SeriesSTitle.Text = _loc("launchParamsSeriesSTitle");
         SeriesSHint.Text = _loc("launchParamsSeriesSHint");
@@ -55,6 +68,11 @@ public sealed partial class LaunchParamsPane : UserControl
         ExtraArgsHint.Text = _loc("launchParamsArgsHint");
         PreviewTitle.Text = _loc("launchParamsPreviewTitle");
         AddSetButton.Content = _loc("launchParamsAddSet");
+        AutomationProperties.SetName(PerRepoToggle, _loc("launchParamsPerRepoTitle"));
+        AutomationProperties.SetName(RayTracingSelector, _loc("launchParamsRayTracing"));
+        AutomationProperties.SetName(TextureQualitySelector, _loc("launchParamsTextureQuality"));
+        AutomationProperties.SetName(VSyncSelector, _loc("launchParamsVSync"));
+        AutomationProperties.SetName(FramegenMultiplierSelector, _loc("launchParamsFramegenMultiplier"));
         ApplySeriesSRetryLocalization();
         FillSelectors();
         Refresh();
@@ -69,9 +87,21 @@ public sealed partial class LaunchParamsPane : UserControl
         DlssSelector.Items.Clear();
         foreach (var (key, value) in DlssModes)
             DlssSelector.Items.Add(new ComboBoxItem { Content = _loc(key), Tag = value });
+        RayTracingSelector.Items.Clear();
+        foreach (var (key, value) in RayTracingModes)
+            RayTracingSelector.Items.Add(new ComboBoxItem { Content = _loc(key), Tag = value });
+        TextureQualitySelector.Items.Clear();
+        foreach (var (key, value) in TextureQualityModes)
+            TextureQualitySelector.Items.Add(new ComboBoxItem { Content = _loc(key), Tag = value });
+        VSyncSelector.Items.Clear();
+        foreach (var (key, value) in VSyncModes)
+            VSyncSelector.Items.Add(new ComboBoxItem { Content = _loc(key), Tag = value });
         FramegenSelector.Items.Clear();
         foreach (var (key, value) in FramegenModes)
             FramegenSelector.Items.Add(new ComboBoxItem { Content = _loc(key), Tag = value });
+        FramegenMultiplierSelector.Items.Clear();
+        foreach (var (key, value) in FramegenMultipliers)
+            FramegenMultiplierSelector.Items.Add(new ComboBoxItem { Content = _loc(key), Tag = value });
         _loading = false;
     }
 
@@ -87,7 +117,9 @@ public sealed partial class LaunchParamsPane : UserControl
 
     internal Control[] FocusStops()
     {
-        Control[] stops = [RepositoryOptionsButton, ResSelector, DlssSelector, FramegenSelector, FpsBox,
+        Control[] stops = [RepositoryOptionsButton, PerRepoToggle, ResSelector, DlssSelector,
+            RayTracingSelector, TextureQualitySelector, VSyncSelector,
+            FramegenSelector, FramegenMultiplierSelector, FpsBox,
             SeriesSToggle, SeriesSRetryToggle,
             NewSetName, NewSetValue, AddSetButton, ExtraArgsBox];
         return stops.Where(control => control.IsEnabled && control.Visibility == Visibility.Visible).ToArray();
@@ -97,17 +129,25 @@ public sealed partial class LaunchParamsPane : UserControl
     {
         UpdateRepositoryOptionsState();
         var settings = LauncherRuntime.Settings;
-        var parameters = settings.Params;
+        string repo = settings.Ui.SelectedRepo;
+        var parameters = CurrentParams;
         _loading = true;
+        PerRepoToggle.IsEnabled = LauncherSettings.SupportsRepoParamsOverride(repo);
+        PerRepoToggle.IsOn = settings.HasRepoParamsOverride(repo);
         SelectByValue(ResSelector, parameters.Res);
         SelectByValue(DlssSelector, parameters.Dlss);
+        SelectByValue(RayTracingSelector, parameters.RayTracing);
+        SelectByValue(TextureQualitySelector, parameters.TextureQuality);
+        SelectByValue(VSyncSelector, parameters.VSync);
         SelectByValue(FramegenSelector, parameters.FgType);
+        FramegenMultiplierSelector.SelectedIndex = Math.Max(0, Array.FindIndex(FramegenMultipliers, m => m.Value == parameters.Framegen));
         FpsBox.Value = parameters.Fps;
         SeriesSToggle.IsOn = parameters.SeriesS;
         ExtraArgsBox.Text = string.Join(Environment.NewLine, parameters.ExtraArgs);
         _loading = false;
         RebuildSets();
         SyncSeriesSRetry();
+        UpdateAdvisoryHints();
         UpdatePreview();
     }
 
@@ -128,7 +168,7 @@ public sealed partial class LaunchParamsPane : UserControl
     private void RebuildSets()
     {
         SetsList.Children.Clear();
-        var sets = LauncherRuntime.Settings.Params.ExtraSets;
+        var sets = CurrentParams.ExtraSets;
         if (sets.Count == 0)
         {
             SetsList.Children.Add(new TextBlock
@@ -151,35 +191,42 @@ public sealed partial class LaunchParamsPane : UserControl
             var toggle = new CheckBox { IsChecked = entry.Enabled, MinWidth = 0 };
             var name = new TextBox { Text = entry.Name, IsReadOnly = true };
             var value = new TextBox { Text = entry.Value };
-            var remove = new Button { Content = "\uE711", FontFamily = new FontFamily("Segoe MDL2 Assets"), MinHeight = 30, Padding = new Thickness(8, 2, 8, 2) };
+            var remove = new Button
+            {
+                Content = new FontIcon
+                {
+                    Glyph = "\uE711",
+                    FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                    FontSize = 12,
+                },
+                MinHeight = 30,
+                Padding = new Thickness(8, 2, 8, 2),
+            };
             toggle.Click += (_, _) =>
             {
                 entry.Enabled = toggle.IsChecked == true;
-                LauncherRuntime.Save();
-                UpdatePreview();
+                SaveParams();
             };
             value.TextChanged += (_, _) =>
             {
                 if (_loading)
                     return;
                 entry.Value = value.Text;
-                LauncherRuntime.Save();
-                UpdatePreview();
+                SaveParams();
             };
             value.LostFocus += (_, _) =>
             {
                 entry.Value = value.Text;
-                LauncherRuntime.Save();
-                UpdatePreview();
+                SaveParams();
             };
             remove.Click += (_, _) =>
             {
-                LauncherRuntime.Settings.Params.ExtraSets.Remove(entry);
-                LauncherRuntime.Save();
+                CurrentParams.ExtraSets.Remove(entry);
+                SaveParams();
                 RebuildSets();
-                UpdatePreview();
             };
             AutomationProperties.SetName(toggle, entry.Name);
+            AutomationProperties.SetName(remove, _loc("close"));
             Grid.SetColumn(name, 1);
             Grid.SetColumn(value, 2);
             Grid.SetColumn(remove, 3);
@@ -187,9 +234,51 @@ public sealed partial class LaunchParamsPane : UserControl
             row.Children.Add(name);
             row.Children.Add(value);
             row.Children.Add(remove);
+            LauncherCornerStyle.Sweep(row);
             SetsList.Children.Add(row);
         }
     }
+
+    private void PerRepo_Toggled(object sender, RoutedEventArgs args)
+    {
+        if (_loading)
+            return;
+        var settings = LauncherRuntime.Settings;
+        settings.SetRepoParamsOverride(settings.Ui.SelectedRepo, PerRepoToggle.IsOn);
+        LauncherRuntime.Save();
+        Refresh();
+    }
+
+    private void UpdateAdvisoryHints()
+    {
+        string? dlss = (DlssSelector.SelectedItem as ComboBoxItem)?.Tag as string;
+        string? dlssKey = LauncherGpuInventory.DlssAdvisoryKey(dlss);
+        DlssHint.Text = dlssKey is null ? string.Empty : _loc(dlssKey);
+        DlssHint.Visibility = dlssKey is null ? Visibility.Collapsed : Visibility.Visible;
+
+        string? fgType = (FramegenSelector.SelectedItem as ComboBoxItem)?.Tag as string;
+        string? fgKey = LauncherGpuInventory.FgTypeAdvisoryKey(fgType);
+        FgTypeHint.Text = fgKey is null ? string.Empty : _loc(fgKey);
+        FgTypeHint.Visibility = fgKey is null ? Visibility.Collapsed : Visibility.Visible;
+
+        int multiplier = GetFramegenMultiplier();
+        if (multiplier <= 0)
+        {
+            bool explicitBackend = !string.IsNullOrEmpty(fgType)
+                && !string.Equals(fgType, "auto", StringComparison.OrdinalIgnoreCase);
+            FramegenMultiplierHint.Text = _loc(explicitBackend
+                ? "launchParamsFgMultiplierNeededHint"
+                : "launchParamsFgMultiplierOffHint");
+            return;
+        }
+        bool supportsMulti = LauncherGpuVendors.HasBlackwell;
+        FramegenMultiplierHint.Text = supportsMulti
+            ? string.Format(CultureInfo.CurrentCulture, _loc("launchParamsFgMultiplierOkFormat"), multiplier)
+            : string.Format(CultureInfo.CurrentCulture, _loc("launchParamsFgMultiplierLimitedFormat"), multiplier);
+    }
+
+    private int GetFramegenMultiplier() =>
+        FramegenMultiplierSelector.SelectedItem is ComboBoxItem item && item.Tag is int value ? value : 0;
 
     private void Res_Changed(object sender, SelectionChangedEventArgs args)
     {
@@ -197,7 +286,7 @@ public sealed partial class LaunchParamsPane : UserControl
             return;
         // 每个选项的 Tag 都是契约内的合法值，空值不再出现在列表里，所以无条件写入。
         if (ResSelector.SelectedItem is ComboBoxItem { Tag: string tag } && tag.Length > 0)
-            LauncherRuntime.Settings.Params.Res = tag;
+            CurrentParams.Res = tag;
         SaveParams();
     }
 
@@ -206,7 +295,35 @@ public sealed partial class LaunchParamsPane : UserControl
         if (_loading)
             return;
         if (DlssSelector.SelectedItem is ComboBoxItem { Tag: string tag })
-            LauncherRuntime.Settings.Params.Dlss = tag;
+            CurrentParams.Dlss = tag;
+        UpdateAdvisoryHints();
+        SaveParams();
+    }
+
+    private void RayTracing_Changed(object sender, SelectionChangedEventArgs args)
+    {
+        if (_loading)
+            return;
+        if (RayTracingSelector.SelectedItem is ComboBoxItem { Tag: string tag })
+            CurrentParams.RayTracing = tag;
+        SaveParams();
+    }
+
+    private void TextureQuality_Changed(object sender, SelectionChangedEventArgs args)
+    {
+        if (_loading)
+            return;
+        if (TextureQualitySelector.SelectedItem is ComboBoxItem { Tag: string tag })
+            CurrentParams.TextureQuality = tag;
+        SaveParams();
+    }
+
+    private void VSync_Changed(object sender, SelectionChangedEventArgs args)
+    {
+        if (_loading)
+            return;
+        if (VSyncSelector.SelectedItem is ComboBoxItem { Tag: string tag })
+            CurrentParams.VSync = tag;
         SaveParams();
     }
 
@@ -215,7 +332,20 @@ public sealed partial class LaunchParamsPane : UserControl
         if (_loading)
             return;
         if (FramegenSelector.SelectedItem is ComboBoxItem { Tag: string tag })
-            LauncherRuntime.Settings.Params.FgType = tag;
+            CurrentParams.FgType = tag;
+        UpdateAdvisoryHints();
+        SaveParams();
+    }
+
+    private void FramegenMultiplier_Changed(object sender, SelectionChangedEventArgs args)
+    {
+        if (_loading)
+            return;
+        int multiplier = GetFramegenMultiplier();
+        var p = CurrentParams;
+        p.Framegen = multiplier;
+        p.FramegenReady = multiplier > 0;
+        UpdateAdvisoryHints();
         SaveParams();
     }
 
@@ -223,7 +353,7 @@ public sealed partial class LaunchParamsPane : UserControl
     {
         if (_loading || double.IsNaN(args.NewValue))
             return;
-        LauncherRuntime.Settings.Params.Fps = (int)Math.Clamp(args.NewValue, 0, 100000);
+        CurrentParams.Fps = (int)Math.Clamp(args.NewValue, 0, 100000);
         SaveParams();
     }
 
@@ -231,7 +361,7 @@ public sealed partial class LaunchParamsPane : UserControl
     {
         if (_loading)
             return;
-        LauncherRuntime.Settings.Params.SeriesS = SeriesSToggle.IsOn;
+        CurrentParams.SeriesS = SeriesSToggle.IsOn;
         SaveParams();
     }
 
@@ -250,7 +380,7 @@ public sealed partial class LaunchParamsPane : UserControl
         var lines = (ExtraArgsBox.Text ?? string.Empty)
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList();
-        LauncherRuntime.Settings.Params.ExtraArgs = lines;
+        CurrentParams.ExtraArgs = lines;
         SaveParams();
     }
 
@@ -270,7 +400,7 @@ public sealed partial class LaunchParamsPane : UserControl
             return;
         }
         string value = (NewSetValue.Text ?? string.Empty).Trim();
-        LauncherRuntime.Settings.Params.ExtraSets.Add(new LaunchSetEntry
+        CurrentParams.ExtraSets.Add(new LaunchSetEntry
         {
             Name = name,
             Value = value.Length > 0 ? value : "1",
@@ -320,11 +450,16 @@ public sealed partial class LaunchParamsPane : UserControl
             string gameDir = LauncherRuntime.Settings.GameDir;
             string gameExe = LauncherRuntime.GameExePath();
             string gamePath = gameDir.Length > 0 ? gameDir : _loc("customRepositoryGamePathUnset");
-            string[] launchArguments = LauncherLocalRepository.ExpandArguments(
-                settings.Ui.CustomRepositoryArguments, Path.GetDirectoryName(path) ?? string.Empty, gameDir, gameExe);
+            var passThrough = settings.Ui.CustomRepositoryPassLaunchParams
+                ? LauncherLaunch.BuildLocalPassThrough(settings.Params)
+                : null;
+            var (launchArguments, launchEnv) = LauncherLocalRepository.BuildEffectiveLaunch(
+                path, settings.Ui.CustomRepositoryArguments, gameDir, gameExe,
+                settings.Ui.CustomRepositoryEnvironment, passThrough);
             PreviewValue.Text = LauncherLocalRepository.IsExecutable(path)
                 ? string.Join(Environment.NewLine,
-                    new[] { $"{_loc("customRepositoryGamePath")}: {gamePath}", path }.Concat(launchArguments))
+                    new[] { $"{_loc("customRepositoryGamePath")}: {gamePath}", $"\"{path}\" {string.Join(' ', launchArguments.Select(Quote))}" }
+                        .Concat(launchEnv.Select(pair => $"{pair.Key}={pair.Value}")))
                 : _loc("customRepositoryMissing");
             PreviewStatus.Text = string.Empty;
             return;
@@ -452,12 +587,14 @@ public sealed partial class LaunchParamsPane : UserControl
         if (repo == LauncherLocalRepository.Id)
         {
             var editor = RepositoryOptionDialog.CreateLocalArgumentsEditor(_text, optionsTheme,
-                settings.Ui.CustomRepositoryArguments, out var arguments);
+                settings.Ui.CustomRepositoryArguments, out var arguments,
+                settings.Ui.CustomRepositoryPassLaunchParams, out var passLaunchParams);
             var dialog = LauncherDialog.Create(root, optionsTheme, _loc("customRepositoryLocalMode"), editor,
                 primaryButtonText: _loc("customRepositoryUse"), closeButtonText: _loc("cancel"));
             if (await dialog.ShowAsync() == ContentDialogResult.Primary)
             {
                 settings.Ui.CustomRepositoryArguments = LauncherLocalRepository.ParseArguments(arguments.Text);
+                settings.Ui.CustomRepositoryPassLaunchParams = passLaunchParams.IsChecked == true;
                 LauncherRuntime.Save();
                 Refresh();
             }

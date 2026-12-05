@@ -59,17 +59,18 @@ internal static class LauncherLaunch
     internal static VersionContractContext BuildContractContext(InstalledPort installed, LauncherSettings settings,
         RepositoryVersion? version = null)
     {
+        var activeParams = settings.EffectiveParamsFor(installed.Repo);
         var globalParams = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["res"] = settings.Params.Res,
-            ["dlss"] = settings.Params.Dlss,
-            ["fgType"] = settings.Params.FgType,
-            ["framegen"] = settings.Params.Framegen.ToString(CultureInfo.InvariantCulture),
-            ["fps"] = settings.Params.Fps.ToString(CultureInfo.InvariantCulture),
-            ["raytracing"] = settings.Params.RayTracing,
-            ["textureQuality"] = settings.Params.TextureQuality,
-            ["vsync"] = settings.Params.VSync,
-            ["seriesS"] = settings.Params.SeriesS ? "true" : "false",
+            ["res"] = activeParams.Res,
+            ["dlss"] = activeParams.Dlss,
+            ["fgType"] = activeParams.FgType,
+            ["framegen"] = activeParams.Framegen.ToString(CultureInfo.InvariantCulture),
+            ["fps"] = activeParams.Fps.ToString(CultureInfo.InvariantCulture),
+            ["raytracing"] = activeParams.RayTracing,
+            ["textureQuality"] = activeParams.TextureQuality,
+            ["vsync"] = activeParams.VSync,
+            ["seriesS"] = activeParams.SeriesS ? "true" : "false",
         };
         string cacheDir = LauncherPrecompile.PortCacheDir(settings, installed.Repo);
         return new VersionContractContext
@@ -92,28 +93,47 @@ internal static class LauncherLaunch
         };
     }
 
-    /// <summary>按版本契约生成完整的 <see cref="LaunchPlan"/>，同时把「设置 → 启动参数」合并进去。</summary>
+    /// <summary>按版本契约生成完整的 <see cref="LaunchPlan"/>，同时把当前仓库生效的「启动参数」合并进去。</summary>
     internal static LaunchPlan? BuildContractLaunchPlan(RepositoryVersion version, LauncherSettings settings,
         InstalledPort installed, LauncherAdapter? adapter, out string error)
     {
+        var activeParams = settings.EffectiveParamsFor(installed.Repo);
         var context = BuildContractContext(installed, settings, version);
         bool isLeonida = IsLeonidaContract(version, installed);
         var extras = new LauncherVersionContract.ContractLaunchExtras
         {
-            Framegen = settings.Params.Framegen,
+            Framegen = activeParams.Framegen,
             SupportsSet = adapter?.Launch?.SupportsSet ?? !isLeonida,
             GuiOnly = adapter?.Launch?.GuiOnly ?? false,
-            Sets = EnabledSets(settings.Params.ExtraSets)
+            Sets = EnabledSets(activeParams.ExtraSets)
                 .Select(entry => new KeyValuePair<string, string>(entry.Name, entry.Value))
                 .ToList(),
-            Args = settings.Params.ExtraArgs,
-            Env = isLeonida ? BuildLeonidaParamEnv(settings.Params) : null,
+            Args = activeParams.ExtraArgs,
+            Env = isLeonida ? BuildLeonidaParamEnv(activeParams) : null,
             Note = isLeonida
                 ? "画面参数已通过 LEONIDA_* 环境变量传入（该运行时不使用 --res / --dlss / --set 命令行开关）"
                 : null,
         };
         return LauncherVersionContract.BuildLaunchPlan(version, context, out error, extras);
     }
+
+    /// <summary>将画面参数与附加参数打包为本地自定义仓库可消费的透传结构。</summary>
+    internal static LauncherLocalRepository.LocalLaunchPassThrough BuildLocalPassThrough(LaunchParamsSettings parameters) => new()
+    {
+        Res = parameters.Res,
+        Dlss = parameters.Dlss,
+        FgType = parameters.FgType,
+        Framegen = parameters.Framegen,
+        Fps = parameters.Fps,
+        RayTracing = parameters.RayTracing,
+        TextureQuality = parameters.TextureQuality,
+        VSync = parameters.VSync,
+        SeriesS = parameters.SeriesS,
+        ExtraSets = EnabledSets(parameters.ExtraSets)
+            .Select(entry => new KeyValuePair<string, string>(entry.Name, entry.Value))
+            .ToList(),
+        ExtraArgs = [.. parameters.ExtraArgs],
+    };
 
     private static bool IsLeonidaContract(RepositoryVersion version, InstalledPort installed)
     {
@@ -129,7 +149,7 @@ internal static class LauncherLaunch
     /// 把设置里的通用画面参数映射到 <c>leonida.exe</c>（ProjectLeonida/mandy）实际读取的 <c>LEONIDA_*</c> 环境变量。
     /// 不覆盖 <c>version.json</c> 已声明的键（如 <c>LEONIDA_HOME</c>），用户自定义的额外参数仍可在之后覆盖。
     /// </summary>
-    private static Dictionary<string, string> BuildLeonidaParamEnv(LaunchParamsSettings parameters)
+    internal static Dictionary<string, string> BuildLeonidaParamEnv(LaunchParamsSettings parameters)
     {
         var env = new Dictionary<string, string>(StringComparer.Ordinal);
         string res = (parameters.Res ?? string.Empty).Trim().ToLowerInvariant();
@@ -356,7 +376,7 @@ internal static class LauncherLaunch
     internal static Dictionary<string, string> BuildContext(LauncherAdapter adapter, LauncherSettings settings,
         InstalledPort? installed, string gameExe, string cacheDir)
     {
-        var parameters = settings.Params;
+        var parameters = settings.EffectiveParamsFor(installed?.Repo ?? adapter.Repo);
         var precompile = settings.Precompile;
         string dlss = parameters.Dlss;
         int framegen = parameters.Framegen;
@@ -511,7 +531,8 @@ internal static class LauncherLaunch
         args.AddRange(ExpandTemplate(launch.ArgsTemplate, context));
         args.AddRange(ExpandTemplate(launch.AlwaysArgs, context));
 
-        var sets = EnabledSets(settings.Params.ExtraSets);
+        var activeParams = settings.EffectiveParamsFor(installed.Repo);
+        var sets = EnabledSets(activeParams.ExtraSets);
         if (!launch.GuiOnly)
         {
             if (launch.SupportsSet && sets.Count > 0)
@@ -522,7 +543,7 @@ internal static class LauncherLaunch
                     args.Add($"{entry.Name}={entry.Value}");
                 }
             }
-            foreach (string extra in settings.Params.ExtraArgs)
+            foreach (string extra in activeParams.ExtraArgs)
             {
                 string filled = Fill(extra, context);
                 if (filled.Length > 0)

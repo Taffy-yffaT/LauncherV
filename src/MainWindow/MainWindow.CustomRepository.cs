@@ -83,7 +83,9 @@ public sealed partial class MainWindow
         };
         AutomationProperties.SetAutomationId(candidates, "CustomRepositoryDirectoryExecutables");
         var pickers = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { browse, chooseDirectory } };
-        var argumentEditor = RepositoryOptionDialog.CreateLocalArgumentsEditor(_text, theme, ui.CustomRepositoryArguments, out var arguments);
+        var argumentEditor = RepositoryOptionDialog.CreateLocalArgumentsEditor(_text, theme,
+            ui.CustomRepositoryArguments, out var arguments,
+            ui.CustomRepositoryPassLaunchParams, out var passLaunchParams);
         var environmentBox = new TextBox
         {
             Header = _text.Get("customRepositoryEnvironment"),
@@ -152,6 +154,7 @@ public sealed partial class MainWindow
             info.Text = _text.Get(local ? "customRepositoryHelp" : "customRepositoryAddressHelp");
             bool hasExecutable = local && IsCustomExecutable(path);
             arguments.IsEnabled = !busy && hasExecutable;
+            passLaunchParams.IsEnabled = !busy && hasExecutable;
             detect.IsEnabled = !busy && hasExecutable;
             environmentBox.Text = string.Join("\r\n", environment
                 .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
@@ -334,6 +337,7 @@ public sealed partial class MainWindow
             {
                 ui.CustomRepositoryExecutable = path;
                 ui.CustomRepositoryArguments = LauncherLocalRepository.ParseArguments(arguments.Text);
+                ui.CustomRepositoryPassLaunchParams = passLaunchParams.IsChecked == true;
                 ui.CustomRepositoryEnvironment = new Dictionary<string, string>(environment, StringComparer.OrdinalIgnoreCase);
                 RepositoryPickerPanel.AdoptSelection(CustomRepositoryId, string.Empty);
             }
@@ -347,6 +351,7 @@ public sealed partial class MainWindow
             {
                 ui.CustomRepositoryExecutable = string.Empty;
                 ui.CustomRepositoryArguments = [];
+                ui.CustomRepositoryPassLaunchParams = false;
                 ui.CustomRepositoryEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 if (ui.SelectedRepo == CustomRepositoryId)
                     RepositoryPickerPanel.ClearSelection();
@@ -380,15 +385,31 @@ public sealed partial class MainWindow
 
         try
         {
-            // No shell resolution, downloaded code, or port-specific settings for a local entry.
-            var process = Process.Start(LauncherLocalRepository.StartInfo(path, ui.CustomRepositoryArguments,
-                LauncherRuntime.Settings.GameDir, LauncherRuntime.GameExePath(), ui.CustomRepositoryEnvironment))
+            var settings = LauncherRuntime.Settings;
+            var passThrough = ui.CustomRepositoryPassLaunchParams
+                ? LauncherLaunch.BuildLocalPassThrough(settings.Params)
+                : null;
+            var (effectiveArgs, effectiveEnv) = LauncherLocalRepository.BuildEffectiveLaunch(
+                path, ui.CustomRepositoryArguments, settings.GameDir, LauncherRuntime.GameExePath(),
+                ui.CustomRepositoryEnvironment, passThrough);
+            var startInfo = LauncherLocalRepository.StartInfo(path, ui.CustomRepositoryArguments,
+                settings.GameDir, LauncherRuntime.GameExePath(), ui.CustomRepositoryEnvironment, passThrough);
+            var localPlan = new LaunchPlan
+            {
+                Exe = path,
+                Workdir = startInfo.WorkingDirectory,
+                Args = [.. effectiveArgs],
+                Env = effectiveEnv,
+            };
+            if (passThrough is not null)
+                LauncherLaunch.SyncRuntimeMenuSettings(localPlan, settings.Params, LauncherPaths.DataDir);
+            var process = Process.Start(startInfo)
                 ?? throw new InvalidOperationException(_text.Get("launchFailedTitle"));
             _gameProcess = _watchedGameProcess = process;
             _forceStoppedByUser = false;
             UpdateForceStopButton();
             SetLaunchHint(_text.Get("customRepositoryRunning"));
-            _ = WatchGameExitAsync(process, null, CustomRepositoryId);
+            _ = WatchGameExitAsync(process, localPlan, CustomRepositoryId);
         }
         catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
         {

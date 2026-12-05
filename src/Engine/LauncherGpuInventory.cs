@@ -172,4 +172,37 @@ internal static class LauncherGpuInventory
         return string.Join(" / ", adapters.Select(adapter =>
             adapter.Architecture.Length > 0 ? $"{adapter.Name} · {adapter.Architecture}" : adapter.Name));
     }
+
+    internal static bool HasVendor(string vendor, IReadOnlyList<GpuAdapter>? adapters = null) =>
+        (adapters ?? Detect()).Any(a => string.Equals(a.Vendor, vendor, StringComparison.OrdinalIgnoreCase));
+
+    internal static bool HasArchitecture(string arch, IReadOnlyList<GpuAdapter>? adapters = null) =>
+        (adapters ?? Detect()).Any(a => string.Equals(a.Architecture, arch, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// 仅返回本地化提示键，绝不禁用选项或修改参数透传。
+    /// 显卡识别不到（列表为空）时不给误报。
+    /// </summary>
+    internal static string? DlssAdvisoryKey(string? dlss, IReadOnlyList<GpuAdapter>? adapters = null)
+    {
+        var list = adapters ?? Detect();
+        if (list.Count == 0 || string.IsNullOrEmpty(dlss) || string.Equals(dlss, "off", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return HasVendor("Nvidia", list) ? null : "launchParamsDlssNonNvidiaHint";
+    }
+
+    /// <summary>
+    /// 仅返回帧生成方式的兼容性提示键，绝不拦截参数下发。
+    /// </summary>
+    internal static string? FgTypeAdvisoryKey(string? fgType, IReadOnlyList<GpuAdapter>? adapters = null)
+    {
+        var list = adapters ?? Detect();
+        if (list.Count == 0 || string.IsNullOrEmpty(fgType))
+            return null;
+        if (string.Equals(fgType, "dlss", StringComparison.OrdinalIgnoreCase) && !HasVendor("Nvidia", list))
+            return "launchParamsFgDlssNonNvidiaHint";
+        if (string.Equals(fgType, "fsr4", StringComparison.OrdinalIgnoreCase) && !HasArchitecture("RDNA 4", list))
+            return "launchParamsFgFsr4Hint";
+        return null;
+    }
 }

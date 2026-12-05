@@ -127,6 +127,8 @@ public sealed partial class PluginsPane : UserControl
             manifest.Version.Length > 0 ? manifest.Version : "1.0.0");
         if (manifest.Author.Length > 0)
             meta += $" · {manifest.Author}";
+        if (plugin.IsBuiltIn)
+            meta += $" · {_text("pluginsBuiltInBadge")}";
         info.Children.Add(new TextBlock
         {
             Text = meta,
@@ -172,7 +174,8 @@ public sealed partial class PluginsPane : UserControl
             OnContent = string.Empty,
             OffContent = string.Empty,
             IsEnabled = !_busy,
-        };        AutomationProperties.SetName(toggle,
+        };        AutomationProperties.SetAutomationId(toggle, $"PluginToggle_{manifest.Id}");
+        AutomationProperties.SetName(toggle,
             string.Format(CultureInfo.CurrentCulture, _text("pluginsToggle"), displayName));
         string pluginId = manifest.Id;
         toggle.Toggled += (_, _) =>
@@ -209,7 +212,9 @@ public sealed partial class PluginsPane : UserControl
             Background = _softBrush,
             Foreground = _accentBrush,
             IsEnabled = !_busy,
+            Visibility = plugin.IsBuiltIn ? Visibility.Collapsed : Visibility.Visible,
         };
+        AutomationProperties.SetAutomationId(remove, $"PluginRemove_{manifest.Id}");
         AutomationProperties.SetName(remove,
             string.Format(CultureInfo.CurrentCulture, _text("pluginsRemove"), displayName));
         remove.Click += async (_, _) =>
@@ -237,6 +242,7 @@ public sealed partial class PluginsPane : UserControl
         grid.Children.Add(actions);
 
         card.Child = grid;
+        LauncherCornerStyle.Sweep(card);
         return card;
     }
 

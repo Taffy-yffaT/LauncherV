@@ -161,32 +161,41 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Button x:Name="SaveRevealActionButton" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                    <Button x:Name="SaveRevealActionButton" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
                             Style="{StaticResource SavesActionButtonStyle}"
                             AutomationProperties.AutomationId="SaveRevealActionButton" />
-                    <Button x:Name="SaveSetActiveActionButton" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2"
+                    <Button x:Name="SaveExportSlotActionButton" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="3"
+                            Style="{StaticResource SavesActionButtonStyle}"
+                            AutomationProperties.AutomationId="SaveExportSlotActionButton" />
+                    <Button x:Name="SaveSetActiveActionButton" Grid.Row="1" Grid.Column="6" Grid.ColumnSpan="3"
                             Style="{StaticResource SavesActionButtonStyle}"
                             AutomationProperties.AutomationId="SaveSetActiveActionButton" />
-                    <Button x:Name="SaveDeleteActionButton" Grid.Row="1" Grid.Column="4" Grid.ColumnSpan="2"
+                    <Button x:Name="SaveDeleteActionButton" Grid.Row="1" Grid.Column="9" Grid.ColumnSpan="3"
                             Style="{StaticResource SavesActionButtonStyle}"
                             AutomationProperties.AutomationId="SaveDeleteActionButton" />
-                    <Button x:Name="SavesBrowseButton" Grid.Row="0" Grid.Column="0"
+                    <Button x:Name="SavesBrowseButton" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
                             Style="{StaticResource SavesActionButtonStyle}"
                             AutomationProperties.AutomationId="SavesBrowseButton" />
-                    <Button x:Name="SavesBackupButton" Grid.Row="0" Grid.Column="1"
+                    <Button x:Name="SavesBackupButton" Grid.Row="0" Grid.Column="2" Grid.ColumnSpan="2"
                             Style="{StaticResource SavesActionButtonStyle}"
                             AutomationProperties.AutomationId="SavesBackupButton" />
-                    <Button x:Name="SavesRestoreButton" Grid.Row="0" Grid.Column="2"
+                    <Button x:Name="SavesRestoreButton" Grid.Row="0" Grid.Column="4" Grid.ColumnSpan="2"
                             Style="{StaticResource SavesActionButtonStyle}"
                             AutomationProperties.AutomationId="SavesRestoreButton" />
-                    <Button x:Name="SavesImportButton" Grid.Row="0" Grid.Column="3"
+                    <Button x:Name="SavesImportButton" Grid.Row="0" Grid.Column="6" Grid.ColumnSpan="2"
                             Style="{StaticResource SavesActionButtonStyle}"
                             AutomationProperties.AutomationId="SavesImportButton" />
-                    <Button x:Name="SavesExportButton" Grid.Row="0" Grid.Column="4"
+                    <Button x:Name="SavesExportButton" Grid.Row="0" Grid.Column="8" Grid.ColumnSpan="2"
                             Style="{StaticResource SavesActionButtonStyle}"
                             AutomationProperties.AutomationId="SavesExportButton" />
-                    <Button x:Name="SavesRefreshButton" Grid.Row="0" Grid.Column="5"
+                    <Button x:Name="SavesRefreshButton" Grid.Row="0" Grid.Column="10" Grid.ColumnSpan="2"
                             Style="{StaticResource SavesActionButtonStyle}"
                             AutomationProperties.AutomationId="SavesRefreshButton" />
                 </Grid>

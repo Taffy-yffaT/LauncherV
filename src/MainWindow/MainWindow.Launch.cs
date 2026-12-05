@@ -821,9 +821,10 @@ public sealed partial class MainWindow
             StartStage(_text.Get("launchStarting"));
 
             // 有适配器才按它的取值修正参数；本站仓库没有适配器，参数保持原样。
+            var activeParams = settings.EffectiveParamsFor(repo);
             var corrected = adapter is null
                 ? []
-                : LauncherLaunch.ReconcileParams(adapter, settings.Params);
+                : LauncherLaunch.ReconcileParams(adapter, activeParams);
             if (corrected.Count > 0 && adapter is not null)
             {
                 job.Log($"参数已按 {adapter.Repo} 的取值修正：{string.Join("；", corrected)}", "warn");
@@ -858,7 +859,7 @@ public sealed partial class MainWindow
                 return;
             }
 
-            var menuSynced = LauncherLaunch.SyncRuntimeMenuSettings(plan, settings.Params, LauncherPaths.DataDir);
+            var menuSynced = LauncherLaunch.SyncRuntimeMenuSettings(plan, activeParams, LauncherPaths.DataDir);
             if (menuSynced.Count > 0)
                 job.Log($"已同步 F1 菜单配置文件（防止旧保存覆盖启动参数）：{string.Join("；", menuSynced)}");
 
@@ -1586,8 +1587,10 @@ public sealed partial class MainWindow
 
         if (plan is null)
         {
+            string summary = $"0x{code:X8}";
+            string report = BuildCrashDiagnosticReport(repo, code, summary, null);
             SetLaunchHint(null);
-            await ShowErrorDialogAsync(_text.Get("launchExitTitle"), $"0x{code:X8}");
+            await ShowErrorDialogAsync(_text.Get("launchExitTitle"), summary, report);
             return;
         }
 
@@ -1608,9 +1611,30 @@ public sealed partial class MainWindow
             detail += $"\n{found.Name}: {found.Error}";
         if (plan.Notes.Count > 0)
             detail += "\n" + string.Join("\n", plan.Notes);
+        string diagnosticReport = BuildCrashDiagnosticReport(repo, code, detail, plan);
         // 进程已经退出了，副标题别再挂着「游戏运行中」。
         SetLaunchHint(null);
-        await ShowErrorDialogAsync(_text.Get("launchExitTitle"), detail).ConfigureAwait(true);
+        await ShowErrorDialogAsync(_text.Get("launchExitTitle"), detail, diagnosticReport).ConfigureAwait(true);
+    }
+
+    private static string BuildCrashDiagnosticReport(string repo, int exitCode, string summary, LaunchPlan? plan)
+    {
+        var recentLines = LauncherLog.ReadSessions(50, 24576).Current.Lines;
+        string gpuSummary = LauncherGpuInventory.Describe(LauncherGpuInventory.Detect());
+        string portVersion = LauncherRuntime.InstalledFor(repo)?.Version ?? string.Empty;
+        return LauncherDiagnostics.BuildCrashReport(
+            LauncherBuildInfo.DisplayVersion,
+            repo,
+            portVersion,
+            exitCode,
+            summary,
+            plan?.Exe,
+            plan?.Args,
+            plan?.Env,
+            plan?.Notes,
+            gpuSummary,
+            recentLines,
+            LauncherRuntime.Settings.GameDir);
     }
 
     /// <summary>用户主动点击「强行停止」：中止部署 / 预编译 / 启动等待或结束已拉起的游戏进程树。</summary>

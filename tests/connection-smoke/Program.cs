@@ -17,9 +17,14 @@ void Check(bool condition, string name)
 }
 
 var defaults = LauncherConnectionSettings.Defaults;
-Check(defaults.ManualSource == LauncherConnectionSource.GitHub && defaults.ProxyMode == LauncherProxyMode.Disabled && defaults.ProxyDownloads && !defaults.ProxyWebsite,
-    "Safe defaults keep website direct while permitting trusted updater downloads to opt into proxy");
-Check(defaults.ProxyFor(LauncherNetworkScope.Download) == (LauncherProxyMode.Disabled, null), "Proxy disabled forces a direct download route");
+Check(defaults.ManualSource == LauncherConnectionSource.GitHub && defaults.AutomaticSource &&
+      defaults.ProxyMode == LauncherProxyMode.System && defaults.ProxyDownloads && !defaults.ProxyWebsite,
+    "Defaults enable automatic route selection and system proxy for downloads while keeping website direct");
+Check(defaults.ProxyFor(LauncherNetworkScope.Download) == (LauncherProxyMode.System, null) &&
+      defaults.ProxyFor(LauncherNetworkScope.PublicWebsite) == (LauncherProxyMode.Disabled, null),
+    "Default system proxy applies to downloads while keeping public website direct");
+Check((defaults with { ProxyMode = LauncherProxyMode.Disabled }).ProxyFor(LauncherNetworkScope.Download) == (LauncherProxyMode.Disabled, null),
+    "Proxy disabled forces a direct download route");
 var system = defaults with { ProxyMode = LauncherProxyMode.System, ProxyDownloads = false, ProxyWebsite = true };
 Check(system.ProxyFor(LauncherNetworkScope.PublicWebsite).Mode == LauncherProxyMode.System &&
       system.ProxyFor(LauncherNetworkScope.Download).Mode == LauncherProxyMode.Disabled, "System proxy applies only to explicitly enabled scopes");
@@ -65,7 +70,7 @@ Check(samples[LauncherConnectionSource.GhProxyCom].State == LauncherProbeState.U
 Check(samples[LauncherConnectionSource.JsDelivr].State == LauncherProbeState.TimedOut, "Bound source latency probes with a shared timeout");
 var onlyReachable = LauncherConnectionRoutes.Select(defaults with { AutomaticSource = true }, samples);
 Check(onlyReachable is LauncherConnectionSource.GitHub or LauncherConnectionSource.GhproxyNet, "Automatic routing only considers validated reachable results");
-Check(LauncherConnectionRoutes.Select(defaults with { ManualSource = LauncherConnectionSource.JsDelivr }, samples) == LauncherConnectionSource.JsDelivr,
+Check(LauncherConnectionRoutes.Select(defaults with { AutomaticSource = false, ManualSource = LauncherConnectionSource.JsDelivr }, samples) == LauncherConnectionSource.JsDelivr,
     "Manual source remains selected when automatic mode is disabled");
 
 using var canceled = new CancellationTokenSource();

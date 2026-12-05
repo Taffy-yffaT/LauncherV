@@ -107,6 +107,23 @@
                               VerticalScrollMode="Auto" IsTabStop="False">
                     <StackPanel Spacing="14" Padding="0,0,4,4">
 
+                        <!-- 仅当前仓库独立生效 -->
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3">
+                                <TextBlock x:Name="PerRepoLabel" Style="{StaticResource FpLabelStyle}" />
+                                <TextBlock x:Name="PerRepoHint" Style="{StaticResource FpHintStyle}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="PerRepoToggle" Grid.Column="1" MinWidth="0"
+                                          OnContent="" OffContent=""
+                                          VerticalAlignment="Center"
+                                          Toggled="PerRepo_Toggled"
+                                          AutomationProperties.AutomationId="ParamsPerRepoToggle" />
+                        </Grid>
+
                         <!-- 分辨率 -->
                         <StackPanel Spacing="6">
                             <TextBlock x:Name="ResLabel" Style="{StaticResource FpLabelStyle}" />
@@ -121,6 +138,7 @@
                             <ComboBox x:Name="DlssSelector" Style="{StaticResource FpComboStyle}"
                                       SelectionChanged="Dlss_Changed"
                                       AutomationProperties.AutomationId="ParamsDlss" />
+                            <TextBlock x:Name="DlssHint" Style="{StaticResource FpHintStyle}" Visibility="Collapsed" />
                         </StackPanel>
 
                         <!-- 光线追踪 -->
@@ -153,6 +171,7 @@
                             <ComboBox x:Name="FgTypeSelector" Style="{StaticResource FpComboStyle}"
                                       SelectionChanged="FgType_Changed"
                                       AutomationProperties.AutomationId="ParamsFgType" />
+                            <TextBlock x:Name="FgTypeHint" Style="{StaticResource FpHintStyle}" Visibility="Collapsed" />
                         </StackPanel>
 
                         <!-- 帧生成倍率：0/2x/3x/4x。50 系（Blackwell）支持 2 倍以上多帧生成，

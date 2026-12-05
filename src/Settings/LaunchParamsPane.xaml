@@ -56,6 +56,20 @@
                         <TextBlock x:Name="PictureTitle" Style="{StaticResource PaneLabelStyle}" AutomationProperties.HeadingLevel="Level2" />
                         <TextBlock x:Name="PictureHint" Style="{StaticResource PaneHintStyle}" />
                     </StackPanel>
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock x:Name="PerRepoTitle" Style="{StaticResource PaneLabelStyle}" FontSize="13" />
+                            <TextBlock x:Name="PerRepoHint" Style="{StaticResource PaneHintStyle}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="PerRepoToggle" Grid.Column="1" MinWidth="0"
+                                      OnContent="" OffContent="" VerticalAlignment="Center"
+                                      Toggled="PerRepo_Toggled"
+                                      AutomationProperties.AutomationId="LaunchParamsPerRepo" />
+                    </Grid>
                     <StackPanel Spacing="4">
                         <TextBlock x:Name="ResLabel" Style="{StaticResource PaneHintStyle}" />
                         <ComboBox x:Name="ResSelector" HorizontalAlignment="Stretch" SelectionChanged="Res_Changed"
@@ -65,11 +79,35 @@
                         <TextBlock x:Name="DlssLabel" Style="{StaticResource PaneHintStyle}" />
                         <ComboBox x:Name="DlssSelector" HorizontalAlignment="Stretch" SelectionChanged="Dlss_Changed"
                                   AutomationProperties.AutomationId="LaunchParamsDlss" />
+                        <TextBlock x:Name="DlssHint" Style="{StaticResource PaneHintStyle}" Visibility="Collapsed" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="RayTracingLabel" Style="{StaticResource PaneHintStyle}" />
+                        <ComboBox x:Name="RayTracingSelector" HorizontalAlignment="Stretch" SelectionChanged="RayTracing_Changed"
+                                  AutomationProperties.AutomationId="LaunchParamsRayTracing" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="TextureQualityLabel" Style="{StaticResource PaneHintStyle}" />
+                        <ComboBox x:Name="TextureQualitySelector" HorizontalAlignment="Stretch" SelectionChanged="TextureQuality_Changed"
+                                  AutomationProperties.AutomationId="LaunchParamsTextureQuality" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="VSyncLabel" Style="{StaticResource PaneHintStyle}" />
+                        <ComboBox x:Name="VSyncSelector" HorizontalAlignment="Stretch" SelectionChanged="VSync_Changed"
+                                  AutomationProperties.AutomationId="LaunchParamsVSync" />
                     </StackPanel>
                     <StackPanel Spacing="4">
                         <TextBlock x:Name="FramegenLabel" Style="{StaticResource PaneHintStyle}" />
                         <ComboBox x:Name="FramegenSelector" HorizontalAlignment="Stretch" SelectionChanged="Framegen_Changed"
                                   AutomationProperties.AutomationId="LaunchParamsFramegen" />
+                        <TextBlock x:Name="FgTypeHint" Style="{StaticResource PaneHintStyle}" Visibility="Collapsed" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="FramegenMultiplierLabel" Style="{StaticResource PaneHintStyle}" />
+                        <ComboBox x:Name="FramegenMultiplierSelector" HorizontalAlignment="Stretch"
+                                  SelectionChanged="FramegenMultiplier_Changed"
+                                  AutomationProperties.AutomationId="LaunchParamsFramegenMultiplier" />
+                        <TextBlock x:Name="FramegenMultiplierHint" Style="{StaticResource PaneHintStyle}" />
                     </StackPanel>
                     <StackPanel Spacing="4">
                         <TextBlock x:Name="FpsLabel" Style="{StaticResource PaneHintStyle}" />

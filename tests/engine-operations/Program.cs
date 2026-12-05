@@ -88,7 +88,39 @@ try
           File.ReadAllText(runtimeFile) == "game progressed",
         "later launches do not copy the imported snapshot over progress written by the game");
 
-    if (focused) return;
+    // 单槽位导出与全量导出计数校验
+    string exportSource = Path.Combine(root, "saves-export-src");
+    string slot0 = "SARC0000~0123456789abcdef";
+    string slot1 = "SARC0001~fedcba9876543210";
+    SaveFixture(exportSource, slot0, "slot-zero");
+    SaveFixture(exportSource, slot1, "slot-one");
+    string playerDir = Path.Combine(exportSource, "0009000000000001", "test-user", "Player~0011223344556677", "v1");
+    Directory.CreateDirectory(playerDir);
+    File.WriteAllText(Path.Combine(playerDir, "0"), "profile-blob");
+
+    string allZip = Path.Combine(root, "all-saves.zip");
+    var allExport = LauncherSaves.Export(settings, exportSource, allZip);
+    Check(allExport.Ok && allExport.Imported == 2 && File.Exists(allZip),
+        "full save export reports exact slot count");
+
+    string oneZip = Path.Combine(root, "single-slot.zip");
+    var singleExport = LauncherSaves.Export(settings, exportSource, oneZip, [slot1]);
+    Check(singleExport.Ok && singleExport.Imported == 1 && File.Exists(oneZip),
+        "single-slot save export succeeds with Imported == 1");
+
+    string importTarget = Path.Combine(root, "saves-export-dst");
+    Directory.CreateDirectory(importTarget);
+    var reimport = await LauncherSaves.ImportArchiveAsync(settings, oneZip, importTarget, null, CancellationToken.None);
+    Check(reimport.Ok && reimport.Slots.Count == 1
+        && string.Equals(reimport.Slots[0].Id, slot1, StringComparison.OrdinalIgnoreCase)
+        && File.Exists(Path.Combine(importTarget, "0009000000000001", "test-user", "Player~0011223344556677", "v1", "0")),
+        "single-slot exported zip restores the selected slot and sibling player container");
+
+    if (focused)
+    {
+        Console.WriteLine($"PASS: {passed} engine operation checks (focused)");
+        return;
+    }
 
     string port = Path.Combine(root, "ports", "owner_repo");
     string executable = Path.Combine(port, "runtime", "game.exe");

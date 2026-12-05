@@ -75,6 +75,29 @@ internal sealed class LaunchParamsSettings
     public bool FramegenReady { get; set; }
     public List<LaunchSetEntry> ExtraSets { get; set; } = [];
     public List<string> ExtraArgs { get; set; } = [];
+
+    internal LaunchParamsSettings Clone() => new()
+    {
+        Res = Res,
+        Dlss = Dlss,
+        Framegen = Framegen,
+        FgType = FgType,
+        Fps = Fps,
+        RayTracing = RayTracing,
+        TextureQuality = TextureQuality,
+        VSync = VSync,
+        SeriesS = SeriesS,
+        FramegenReady = FramegenReady,
+        ExtraSets = ExtraSets
+            .Where(entry => entry is not null)
+            .Select(entry => new LaunchSetEntry
+            {
+                Name = entry.Name,
+                Value = entry.Value,
+                Enabled = entry.Enabled,
+            }).ToList(),
+        ExtraArgs = [.. ExtraArgs],
+    };
 }
 
 internal sealed class PrecompileSettings
@@ -169,6 +192,7 @@ internal sealed class UiSettings
     public string CustomRepositoryExecutable { get; set; } = string.Empty;
     public string[] CustomRepositoryArguments { get; set; } = [];
     public Dictionary<string, string> CustomRepositoryEnvironment { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public bool CustomRepositoryPassLaunchParams { get; set; }
 
     /// <summary>上次在仓库面板里选中的构建日期（版本名，例如 <c>20261203_1</c>）。</summary>
     public string SelectedVersion { get; set; } = string.Empty;
@@ -288,6 +312,8 @@ internal sealed class LauncherSettings
     public string ShaderRoot { get; set; } = string.Empty;
 
     public LaunchParamsSettings Params { get; set; } = new();
+    /// <summary>可选按仓库独立保存的画面/附加参数；开启独立配置后才会写入，关闭则回落全局 Params。</summary>
+    public Dictionary<string, LaunchParamsSettings> RepoParams { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public PrecompileSettings Precompile { get; set; } = new();
     public BuildSettings Build { get; set; } = new();
     public CloudSettings Cloud { get; set; } = new();
@@ -410,30 +436,58 @@ internal sealed class LauncherSettings
             Ui.LaunchProfiles.Remove(repo);
     }
 
-    /// <summary>把「设置 → 启动参数」和「画面参数」浮层的改动同步回当前仓库已保存的配置档。</summary>
-    internal void SyncParamsToLaunchProfile()
+    internal static bool SupportsRepoParamsOverride(string? repo) =>
+        !string.IsNullOrWhiteSpace(repo) && !string.Equals(repo, LauncherLocalRepository.Id, StringComparison.OrdinalIgnoreCase);
+
+    internal bool HasRepoParamsOverride(string? repo) =>
+        SupportsRepoParamsOverride(repo) && RepoParams.ContainsKey(repo!.Trim());
+
+    internal LaunchParamsSettings EffectiveParamsFor(string? repo) =>
+        SupportsRepoParamsOverride(repo) && RepoParams.TryGetValue(repo!.Trim(), out var custom) && custom is not null
+            ? custom
+            : Params;
+
+    internal void SetRepoParamsOverride(string? repo, bool enabled)
     {
-        string repo = Ui.SelectedRepo;
+        if (!SupportsRepoParamsOverride(repo))
+            return;
+        string key = repo!.Trim();
+        if (enabled)
+        {
+            if (!RepoParams.ContainsKey(key))
+                RepoParams[key] = Params.Clone();
+            SyncParamsToLaunchProfile(key);
+            return;
+        }
+        RepoParams.Remove(key);
+        SyncParamsToLaunchProfile(key);
+    }
+
+    /// <summary>把「设置 → 启动参数」和「画面参数」浮层的改动同步回当前仓库已保存的配置档。</summary>
+    internal void SyncParamsToLaunchProfile(string? targetRepo = null)
+    {
+        string repo = (targetRepo ?? Ui.SelectedRepo).Trim();
         if (repo.Length == 0 || !Ui.LaunchProfiles.TryGetValue(repo, out var profile))
             return;
 
-        if (profile.ContainsKey("resolution")) profile["resolution"] = Params.Res;
-        if (profile.ContainsKey("res")) profile["res"] = Params.Res;
-        if (profile.ContainsKey("dlss")) profile["dlss"] = Params.Dlss;
-        if (profile.ContainsKey("fsrQuality") && Params.Dlss is "quality" or "balanced" or "performance")
-            profile["fsrQuality"] = Params.Dlss;
-        if (profile.ContainsKey("fgType")) profile["fgType"] = Params.FgType;
-        if (profile.ContainsKey("framegen")) profile["framegen"] = Params.Framegen.ToString(CultureInfo.InvariantCulture);
-        if (profile.ContainsKey("frameGeneration")) profile["frameGeneration"] = Params.Framegen > 0 ? "1" : "0";
-        if (profile.ContainsKey("fps")) profile["fps"] = Params.Fps.ToString(CultureInfo.InvariantCulture);
-        if (profile.ContainsKey("raytracing")) profile["raytracing"] = Params.RayTracing;
-        if (profile.ContainsKey("textureQuality")) profile["textureQuality"] = Params.TextureQuality;
-        if (profile.ContainsKey("vsync")) profile["vsync"] = Params.VSync;
-        if (profile.ContainsKey("seriesS")) profile["seriesS"] = Params.SeriesS ? "true" : "false";
-        if (profile.ContainsKey("console")) profile["console"] = Params.SeriesS ? "series-s" : "series-x";
+        var p = EffectiveParamsFor(repo);
+        if (profile.ContainsKey("resolution")) profile["resolution"] = p.Res;
+        if (profile.ContainsKey("res")) profile["res"] = p.Res;
+        if (profile.ContainsKey("dlss")) profile["dlss"] = p.Dlss;
+        if (profile.ContainsKey("fsrQuality") && p.Dlss is "quality" or "balanced" or "performance")
+            profile["fsrQuality"] = p.Dlss;
+        if (profile.ContainsKey("fgType")) profile["fgType"] = p.FgType;
+        if (profile.ContainsKey("framegen")) profile["framegen"] = p.Framegen.ToString(CultureInfo.InvariantCulture);
+        if (profile.ContainsKey("frameGeneration")) profile["frameGeneration"] = p.Framegen > 0 ? "1" : "0";
+        if (profile.ContainsKey("fps")) profile["fps"] = p.Fps.ToString(CultureInfo.InvariantCulture);
+        if (profile.ContainsKey("raytracing")) profile["raytracing"] = p.RayTracing;
+        if (profile.ContainsKey("textureQuality")) profile["textureQuality"] = p.TextureQuality;
+        if (profile.ContainsKey("vsync")) profile["vsync"] = p.VSync;
+        if (profile.ContainsKey("seriesS")) profile["seriesS"] = p.SeriesS ? "true" : "false";
+        if (profile.ContainsKey("console")) profile["console"] = p.SeriesS ? "series-s" : "series-x";
     }
 
-    /// <summary>仓库选项弹窗确认后，把与通用启动参数对应的字段回写到 <see cref="Params"/>。</summary>
+    /// <summary>仓库选项弹窗确认后，把与通用启动参数对应的字段回写到当前仓库生效的参数集。</summary>
     internal void SyncLaunchProfileToParams(string repo)
     {
         if (repo.Length == 0)
@@ -443,8 +497,9 @@ internal sealed class LauncherSettings
         if (!Ui.LaunchProfiles.TryGetValue(repo, out var profile))
             return;
 
+        var p = EffectiveParamsFor(repo);
         if ((profile.TryGetValue("resolution", out string? res) || profile.TryGetValue("res", out res)) && res.Length > 0)
-            Params.Res = res switch
+            p.Res = res switch
             {
                 "1920x1080" => "1080",
                 "2560x1440" => "1440",
@@ -452,35 +507,35 @@ internal sealed class LauncherSettings
                 _ => res,
             };
         if ((profile.TryGetValue("dlss", out string? dlss) || profile.TryGetValue("fsrQuality", out dlss)) && dlss.Length > 0)
-            Params.Dlss = dlss;
+            p.Dlss = dlss;
         if (profile.TryGetValue("fgType", out string? fgType) && fgType.Length > 0)
-            Params.FgType = fgType;
+            p.FgType = fgType;
         if (profile.TryGetValue("framegen", out string? fg)
             && int.TryParse(fg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int framegen))
         {
-            Params.Framegen = framegen;
-            Params.FramegenReady = framegen > 0;
+            p.Framegen = framegen;
+            p.FramegenReady = framegen > 0;
         }
         else if (profile.TryGetValue("frameGeneration", out string? fgOn))
         {
             bool enabled = string.Equals(fgOn, "1", StringComparison.OrdinalIgnoreCase)
                            || string.Equals(fgOn, "true", StringComparison.OrdinalIgnoreCase);
-            Params.Framegen = enabled ? Math.Max(2, Params.Framegen) : 0;
-            Params.FramegenReady = enabled;
+            p.Framegen = enabled ? Math.Max(2, p.Framegen) : 0;
+            p.FramegenReady = enabled;
         }
         if (profile.TryGetValue("fps", out string? fpsText)
             && int.TryParse(fpsText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int fps))
-            Params.Fps = fps;
+            p.Fps = fps;
         if (profile.TryGetValue("raytracing", out string? rt) && rt.Length > 0)
-            Params.RayTracing = rt;
+            p.RayTracing = rt;
         if (profile.TryGetValue("textureQuality", out string? tq) && tq.Length > 0)
-            Params.TextureQuality = tq;
+            p.TextureQuality = tq;
         if (profile.TryGetValue("vsync", out string? vsync) && vsync.Length > 0)
-            Params.VSync = vsync;
+            p.VSync = vsync;
         if (profile.TryGetValue("seriesS", out string? seriesS))
-            Params.SeriesS = string.Equals(seriesS, "true", StringComparison.OrdinalIgnoreCase) || seriesS == "1";
+            p.SeriesS = string.Equals(seriesS, "true", StringComparison.OrdinalIgnoreCase) || seriesS == "1";
         else if (profile.TryGetValue("console", out string? console) && console.Length > 0)
-            Params.SeriesS = string.Equals(console, "series-s", StringComparison.OrdinalIgnoreCase);
+            p.SeriesS = string.Equals(console, "series-s", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>这个仓库的这个版本，着色器是不是已经完整编译过（启动按钮的小闪电看它）。</summary>
@@ -691,32 +746,18 @@ internal sealed class LauncherSettings
         ShaderRoot = Clean(ShaderRoot);
 
         Params ??= new LaunchParamsSettings();
-        // These are the shared defaults only. Each port declares its own accepted values
-        // and LauncherLaunch.ReconcileParams adapts the stored choice to the selected
-        // adapter before launching; keeping an unrelated value here is harmless as long
-        // as it is not passed to a port that rejects it.
-        //
-        // 白名单与 UI 选项集统一由 LauncherOptionSets 提供：两处各写一份是「界面选了
-        // 却保存不上」这类静默改写的根源（例如 UI 的 off / full / fast 曾被这里抹回
-        // auto）。res 的旧值（1080/900/720/空串）也一并收敛到契约内的 1440。
-        Params.Res = LauncherOptionSets.ResValues.Contains(Clean(Params.Res), StringComparer.Ordinal)
-            ? Clean(Params.Res)
-            : "1440";
-        Params.Dlss = LauncherOptionSets.DlssValues.Contains(Params.Dlss, StringComparer.Ordinal) ? Params.Dlss : "quality";
-        Params.Framegen = Math.Clamp(Params.Framegen, 0, 6);
-        Params.FgType = LauncherOptionSets.FgTypeValues.Contains(Params.FgType, StringComparer.Ordinal) ? Params.FgType : "auto";
-        Params.RayTracing = LauncherOptionSets.RayTracingValues.Contains(Params.RayTracing, StringComparer.Ordinal) ? Params.RayTracing : "off";
-        Params.TextureQuality = LauncherOptionSets.TextureQualityValues.Contains(Params.TextureQuality, StringComparer.Ordinal) ? Params.TextureQuality : "high";
-        Params.VSync = LauncherOptionSets.VSyncValues.Contains(Params.VSync, StringComparer.Ordinal) ? Params.VSync : "off";
-        Params.Fps = Math.Clamp(Params.Fps <= 0 ? 1000 : Params.Fps, 30, 1000);
-        Params.ExtraSets = (Params.ExtraSets ?? []).Where(entry => entry is not null && !string.IsNullOrWhiteSpace(entry.Name))
-            .Take(64).ToList();
-        foreach (var entry in Params.ExtraSets)
+        NormalizeLaunchParams(Params);
+
+        var cleanedRepoParams = new Dictionary<string, LaunchParamsSettings>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in (RepoParams ?? []).Take(64))
         {
-            entry.Name = Clean(entry.Name);
-            entry.Value = string.IsNullOrWhiteSpace(entry.Value) ? "1" : Clean(entry.Value);
+            string key = Clean(entry.Key);
+            if (!SupportsRepoParamsOverride(key) || entry.Value is null)
+                continue;
+            NormalizeLaunchParams(entry.Value);
+            cleanedRepoParams[key] = entry.Value;
         }
-        Params.ExtraArgs = (Params.ExtraArgs ?? []).Where(arg => !string.IsNullOrWhiteSpace(arg)).Take(64).ToList();
+        RepoParams = cleanedRepoParams;
 
         Precompile ??= new PrecompileSettings();
         Precompile.CacheMode = Precompile.CacheMode is "shared" or "perPort" ? Precompile.CacheMode : "perPort";
@@ -853,6 +894,31 @@ internal sealed class LauncherSettings
                 entry.Repo = repo;
         }
         return this;
+    }
+
+    private static void NormalizeLaunchParams(LaunchParamsSettings p)
+    {
+        // 白名单与 UI 选项集统一由 LauncherOptionSets 提供：两处各写一份是「界面选了
+        // 却保存不上」这类静默改写的根源（例如 UI 的 off / full / fast 曾被这里抹回
+        // auto）。res 的旧值（1080/900/720/空串）也一并收敛到契约内的 1440。
+        p.Res = LauncherOptionSets.ResValues.Contains(Clean(p.Res), StringComparer.Ordinal)
+            ? Clean(p.Res)
+            : "1440";
+        p.Dlss = LauncherOptionSets.DlssValues.Contains(p.Dlss, StringComparer.Ordinal) ? p.Dlss : "quality";
+        p.Framegen = Math.Clamp(p.Framegen, 0, 6);
+        p.FgType = LauncherOptionSets.FgTypeValues.Contains(p.FgType, StringComparer.Ordinal) ? p.FgType : "auto";
+        p.RayTracing = LauncherOptionSets.RayTracingValues.Contains(p.RayTracing, StringComparer.Ordinal) ? p.RayTracing : "off";
+        p.TextureQuality = LauncherOptionSets.TextureQualityValues.Contains(p.TextureQuality, StringComparer.Ordinal) ? p.TextureQuality : "high";
+        p.VSync = LauncherOptionSets.VSyncValues.Contains(p.VSync, StringComparer.Ordinal) ? p.VSync : "off";
+        p.Fps = Math.Clamp(p.Fps <= 0 ? 1000 : p.Fps, 30, 1000);
+        p.ExtraSets = (p.ExtraSets ?? []).Where(entry => entry is not null && !string.IsNullOrWhiteSpace(entry.Name))
+            .Take(64).ToList();
+        foreach (var entry in p.ExtraSets)
+        {
+            entry.Name = Clean(entry.Name);
+            entry.Value = string.IsNullOrWhiteSpace(entry.Value) ? "1" : Clean(entry.Value);
+        }
+        p.ExtraArgs = (p.ExtraArgs ?? []).Where(arg => !string.IsNullOrWhiteSpace(arg)).Take(64).ToList();
     }
 
     private static string Clean(string? value) => value?.Trim() ?? string.Empty;

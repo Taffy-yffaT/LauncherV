@@ -23,10 +23,10 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// 部署 / 启动失败的应用内弹窗：只留「复制」和「关闭」两个按钮，
+    /// 部署 / 启动失败的应用内弹窗：提供「复制」、「可选诊断报告」和「关闭」按钮，
     /// 关掉之后按钮回到默认状态（调用方负责收尾）。
     /// </summary>
-    private async Task ShowErrorDialogAsync(string title, string detail)
+    private async Task ShowErrorDialogAsync(string title, string detail, string? diagnosticReport = null)
     {
         if (_closed || _errorDialogOpen || Root.XamlRoot is not { } xamlRoot)
             return;
@@ -36,6 +36,7 @@ public sealed partial class MainWindow
         var dialog = LauncherDialog.Create(xamlRoot, theme, title,
             LauncherDialog.Scroll(LauncherDialog.Text(detail, theme, monospace: true)),
             primaryButtonText: _text.Get("errorDialogCopy"),
+            secondaryButtonText: string.IsNullOrWhiteSpace(diagnosticReport) ? null : _text.Get("errorDialogCopyDiagnostics"),
             closeButtonText: _text.Get("errorDialogClose"),
             defaultButton: ContentDialogButton.Close);
         // Esc / 「关闭」= 取消这次提示，发返回音效；「复制」是操作，不接。
@@ -47,6 +48,8 @@ public sealed partial class MainWindow
             var result = await dialog.ShowAsync();
             if (result == ContentDialogResult.Primary)
                 CopyToClipboard($"{title}\n{detail}");
+            else if (result == ContentDialogResult.Secondary && !string.IsNullOrWhiteSpace(diagnosticReport))
+                CopyToClipboard(diagnosticReport!);
         }
         catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException)
         {

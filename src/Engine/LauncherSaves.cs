@@ -685,13 +685,27 @@ internal static class LauncherSaves
                 $"VI-saves-{Stamp(DateTime.Now)}.zip");
 
         if (slotIds is null || slotIds.Count == 0)
-            return ZipDirectory(target, file);
+        {
+            int totalSlots = ListSlots(target).Count;
+            var allResult = ZipDirectory(target, file);
+            if (!allResult.Ok)
+                return allResult;
+            return new SaveOperationResult
+            {
+                Ok = true,
+                File = allResult.File,
+                Bytes = allResult.Bytes,
+                Imported = totalSlots,
+                SavesDir = target,
+            };
+        }
 
         string stage = Path.Combine(Path.GetTempPath(), "vi-launcher-saves", $"export-{Environment.ProcessId}-{DateTime.UtcNow.Ticks}");
         LauncherPaths.EnsureDir(stage);
         try
         {
             var wanted = new HashSet<string>(slotIds, StringComparer.OrdinalIgnoreCase);
+            int exportedCount = 0;
             foreach (string providerDir in SafeDirectories(target))
             {
                 string provider = Path.GetFileName(providerDir);
@@ -699,16 +713,42 @@ internal static class LauncherSaves
                     continue;
                 foreach (string userDir in SafeDirectories(providerDir))
                 {
+                    string userName = Path.GetFileName(userDir);
+                    bool matchedInUser = false;
                     foreach (string slotDir in SafeDirectories(userDir))
                     {
                         string name = Path.GetFileName(slotDir);
                         if (!SlotPattern.IsMatch(name) || !wanted.Contains(name))
                             continue;
-                        CopyTree(slotDir, Path.Combine(stage, provider, Path.GetFileName(userDir), name));
+                        CopyTree(slotDir, Path.Combine(stage, provider, userName, name));
+                        exportedCount++;
+                        matchedInUser = true;
+                    }
+                    if (matchedInUser)
+                    {
+                        foreach (string siblingDir in SafeDirectories(userDir))
+                        {
+                            string siblingName = Path.GetFileName(siblingDir);
+                            if (SlotPattern.IsMatch(siblingName) || !ContainerPattern.IsMatch(siblingName))
+                                continue;
+                            CopyTree(siblingDir, Path.Combine(stage, provider, userName, siblingName));
+                        }
                     }
                 }
             }
-            return ZipDirectory(stage, file);
+            if (exportedCount == 0)
+                return SaveOperationResult.Fail("没有找到选中的存档槽");
+            var slotResult = ZipDirectory(stage, file);
+            if (!slotResult.Ok)
+                return slotResult;
+            return new SaveOperationResult
+            {
+                Ok = true,
+                File = slotResult.File,
+                Bytes = slotResult.Bytes,
+                Imported = exportedCount,
+                SavesDir = target,
+            };
         }
         finally
         {

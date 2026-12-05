@@ -376,7 +376,8 @@ internal sealed class PluginLogger : IPluginLog
 }
 
 /// <summary>
-/// Per-plugin key/value store under <c>plugins/&lt;id&gt;/settings.json</c>. Values are
+/// Per-plugin key/value store under <c>LauncherPaths.DataDir/plugin-settings/&lt;id&gt;.json</c>
+/// (with read fallback from legacy <c>plugins/&lt;dir&gt;/settings.json</c>). Values are
 /// coerced on read, so a hand-edited file cannot crash a widget.
 /// </summary>
 internal sealed class PluginSettingsStore : IPluginSettings
@@ -390,29 +391,45 @@ internal sealed class PluginSettingsStore : IPluginSettings
         _pluginId = pluginId;
     }
 
-    private string FilePath()
+    private string PrimaryFilePath()
     {
-        string root = LauncherPluginHost.PluginRoot();
-        // One folder per plugin id keeps settings next to the plugin that owns them.
-        foreach (string dir in SafeDirectories(root))
+        string safeId = string.Concat(_pluginId.Select(c =>
+            c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|' ? '_' : c));
+        if (string.IsNullOrWhiteSpace(safeId))
+            safeId = "plugin";
+        return Path.Combine(LauncherPaths.DataDir, "plugin-settings", $"{safeId}.json");
+    }
+
+    private string? LegacyFilePath()
+    {
+        foreach (string root in new[] { LauncherPluginHost.UserPluginRoot(), LauncherPluginHost.BuiltInPluginRoot() }
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            string manifest = Path.Combine(dir, PluginContract.ManifestFileName);
-            if (!File.Exists(manifest))
-                continue;
-            try
+            // One folder per plugin id keeps settings next to the plugin that owns them.
+            foreach (string dir in SafeDirectories(root))
             {
-                using var stream = File.OpenRead(manifest);
-                var parsed = JsonSerializer.Deserialize<PluginManifest>(stream, PluginJson.Options);
-                if (parsed is not null && string.Equals(parsed.Id, _pluginId, StringComparison.OrdinalIgnoreCase))
-                    return Path.Combine(dir, "settings.json");
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException
-                                              or JsonException or InvalidDataException)
-            {
-                continue;
+                string manifest = Path.Combine(dir, PluginContract.ManifestFileName);
+                if (!File.Exists(manifest))
+                    continue;
+                try
+                {
+                    using var stream = File.OpenRead(manifest);
+                    var parsed = JsonSerializer.Deserialize<PluginManifest>(stream, PluginJson.Options);
+                    if (parsed is not null && string.Equals(parsed.Id, _pluginId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string legacy = Path.Combine(dir, "settings.json");
+                        if (File.Exists(legacy))
+                            return legacy;
+                    }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException
+                                                  or JsonException or InvalidDataException)
+                {
+                    continue;
+                }
             }
         }
-        return Path.Combine(root, _pluginId, "settings.json");
+        return null;
     }
 
     private static IEnumerable<string> SafeDirectories(string path)
@@ -434,8 +451,9 @@ internal sealed class PluginSettingsStore : IPluginSettings
         _loaded = true;
         try
         {
-            string path = FilePath();
-            if (!File.Exists(path))
+            string primary = PrimaryFilePath();
+            string? path = File.Exists(primary) ? primary : LegacyFilePath();
+            if (path is null || !File.Exists(path))
                 return;
             using var stream = File.OpenRead(path);
             var stored = JsonSerializer.Deserialize<Dictionary<string, string>>(stream, PluginJson.Options);
@@ -479,7 +497,7 @@ internal sealed class PluginSettingsStore : IPluginSettings
         string? temporary = null;
         try
         {
-            string path = FilePath();
+            string path = PrimaryFilePath();
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             temporary = $"{path}.{Guid.NewGuid():N}.tmp";
             using (var stream = new FileStream(temporary, FileMode.CreateNew))

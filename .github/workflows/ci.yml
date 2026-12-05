@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify embedded .gz payloads match JSON sources
+        shell: pwsh
+        run: |
+          $map = @(
+            @{ Src = 'launcher-defaults.json';        Gz = 'Resources/compiled/launcher-defaults.json.gz' },
+            @{ Src = 'launcher-strings.json';         Gz = 'Resources/compiled/launcher-strings.json.gz' },
+            @{ Src = 'Resources/adapters.json';       Gz = 'Resources/compiled/adapters.json.gz' },
+            @{ Src = 'Resources/seed/dashboard.json'; Gz = 'Resources/compiled/seed-dashboard.json.gz' }
+          )
+          foreach ($item in $map) {
+            $fs = [IO.File]::OpenRead($item.Gz)
+            $gz = New-Object IO.Compression.GZipStream($fs, [IO.Compression.CompressionMode]::Decompress)
+            $sr = New-Object IO.StreamReader($gz, [Text.Encoding]::UTF8)
+            $actual = ($sr.ReadToEnd() -replace "`r`n", "`n")
+            $sr.Close(); $gz.Close(); $fs.Close()
+            $expected = ((Get-Content -Raw -Encoding UTF8 $item.Src) -replace "`r`n", "`n")
+            if ($actual -cne $expected) {
+              throw "Stale compressed resource: $($item.Gz) does not match $($item.Src). Run tools/Compress-Resources.ps1."
+            }
+          }
+          Write-Host 'PASS: all Resources/compiled/*.gz payloads match their JSON sources.'
+
+      - name: Build LauncherVI (0 warnings / 0 errors)
+        shell: pwsh
+        run: dotnet build LauncherVI.csproj -c Debug -warnaserror
+
+      - name: Run C# contract, parameter pass-through, and engine checks
+        shell: pwsh
+        run: |
+          dotnet run --project tests/repository-builds/RepositoryBuildChecks.csproj -c Debug
+          dotnet run --project tests/adapter-contract/AdapterContractChecks.csproj -c Debug
+          dotnet run --project tests/precompile-progress/PrecompileProgressChecks.csproj -c Debug
+          dotnet run --project tests/plugin-manifest/PluginManifestChecks.csproj -c Debug
+          dotnet run --project tests/themepack-store/ThemePackStoreChecks.csproj -c Debug
+          dotnet run --project tests/connection-smoke/ConnectionSmokeChecks.csproj -c Debug
+          dotnet run --project tests/version-display/VersionDisplayChecks.csproj -c Debug -- launcher-strings.json
+          $tmp = Join-Path $env:RUNNER_TEMP "vi-engine-ops"
+          dotnet run --project tests/engine-operations/EngineOperationsChecks.csproj -c Debug -- $tmp
+
+      - name: Run Node server and update-feed tests
+        shell: pwsh
+        run: |
+          node --test server/test/server.test.js server/test/vi-console.test.js
+          node --test server/updates/test/update-feed.test.js
+
+      - name: Self-contained publish & runtime bundle verification
+        shell: pwsh
+        run: pwsh -NoProfile -File tools/Test-InstalledRuntime.ps1 -Configuration Release

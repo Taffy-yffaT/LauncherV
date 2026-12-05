@@ -41,7 +41,8 @@ internal static class RepositoryOptionDialog
     }
 
     internal static StackPanel CreateLocalArgumentsEditor(LauncherText text, LauncherDialogTheme theme,
-        IEnumerable<string> values, out TextBox arguments)
+        IEnumerable<string> values, out TextBox arguments,
+        bool initialPassLaunchParams, out CheckBox passLaunchParams)
     {
         arguments = new TextBox
         {
@@ -54,11 +55,26 @@ internal static class RepositoryOptionDialog
         };
         AutomationProperties.SetAutomationId(arguments, "CustomRepositoryArguments");
         AutomationProperties.SetName(arguments, text.Get("customRepositoryArguments"));
-        return new StackPanel
+        passLaunchParams = new CheckBox
         {
-            Spacing = 4,
-            Children = { arguments, LauncherDialog.Text(text.Get("customRepositoryArgumentsHelp"), theme) },
+            Content = text.Get("customRepositoryPassParams"),
+            IsChecked = initialPassLaunchParams,
         };
+        AutomationProperties.SetAutomationId(passLaunchParams, "CustomRepositoryPassLaunchParams");
+        AutomationProperties.SetName(passLaunchParams, text.Get("customRepositoryPassParams"));
+        var panel = new StackPanel
+        {
+            Spacing = 6,
+            Children =
+            {
+                arguments,
+                LauncherDialog.Text(text.Get("customRepositoryArgumentsHelp"), theme),
+                passLaunchParams,
+                LauncherDialog.Text(text.Get("customRepositoryPassParamsHelp"), theme),
+            },
+        };
+        LauncherCornerStyle.Sweep(panel);
+        return panel;
     }
 
     /// <summary>没有调用方主题时的兜底：跟随应用当前主题的中性色，至少不会比系统默认更跳。</summary>

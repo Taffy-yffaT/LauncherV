@@ -66,3 +66,4 @@ plugins/**/runtimes/
 plugins/**/Microsoft.Web.WebView2.*
 plugins/**/Microsoft.Windows.SDK.NET.dll
 plugins/**/WinRT.Runtime.dll
+plugins/**/win-x64/

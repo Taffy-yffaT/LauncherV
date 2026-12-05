@@ -213,6 +213,7 @@ public sealed partial class LauncherRepositoryPane : UserControl
         SavesExportButton.Content = Get("savesExportAction");
         SavesRestoreButton.Content = Get("savesRestoreAction");
         SaveRevealActionButton.Content = Get("savesRevealAction");
+        SaveExportSlotActionButton.Content = Get("savesExportSlotAction");
         SaveSetActiveActionButton.Content = Get("savesSetActiveAction");
         SaveDeleteActionButton.Content = Get("savesDeleteAction");
         SavesActionNoticeText.Text = string.Empty;
@@ -259,7 +260,7 @@ public sealed partial class LauncherRepositoryPane : UserControl
         DemoBannerIcon.Foreground = onAccentSoft;
         foreach (var button in new[]
                  {
-                     SaveRevealActionButton, SaveSetActiveActionButton, SaveDeleteActionButton,
+                     SaveRevealActionButton, SaveExportSlotActionButton, SaveSetActiveActionButton, SaveDeleteActionButton,
                      SavesBrowseButton, SavesBackupButton, SavesRefreshButton,
                      SavesImportButton, SavesExportButton, SavesRestoreButton,
                  })
@@ -319,7 +320,7 @@ public sealed partial class LauncherRepositoryPane : UserControl
     }
 
     internal Control[] FocusStops() => _showSaves
-        ? [.. _saveRowStops, SaveRevealActionButton, SaveSetActiveActionButton, SaveDeleteActionButton,
+        ? [.. _saveRowStops, SaveRevealActionButton, SaveExportSlotActionButton, SaveSetActiveActionButton, SaveDeleteActionButton,
            SavesBrowseButton, SavesBackupButton, SavesRestoreButton, SavesImportButton, SavesExportButton, SavesRefreshButton]
         : _focusStops.Where(control => control.IsEnabled && control.Visibility == Visibility.Visible && control.IsTabStop).ToArray();
 

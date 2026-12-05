@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -306,9 +307,181 @@ internal static class LauncherLocalRepository
         return tokens;
     }
 
+    internal sealed class LocalLaunchPassThrough
+    {
+        internal string Res { get; init; } = "1440";
+        internal string Dlss { get; init; } = "quality";
+        internal string FgType { get; init; } = "auto";
+        internal int Framegen { get; init; }
+        internal int Fps { get; init; } = 1000;
+        internal string RayTracing { get; init; } = "off";
+        internal string TextureQuality { get; init; } = "high";
+        internal string VSync { get; init; } = "off";
+        internal bool SeriesS { get; init; }
+        internal IReadOnlyList<KeyValuePair<string, string>> ExtraSets { get; init; } = [];
+        internal IReadOnlyList<string> ExtraArgs { get; init; } = [];
+    }
+
+    private static readonly Regex EnvVarNamePattern = new(@"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.Compiled);
+
+    internal static (string[] Arguments, Dictionary<string, string> Environment) BuildEffectiveLaunch(
+        string path,
+        IEnumerable<string> arguments,
+        string gameDir,
+        string gameExe,
+        IEnumerable<KeyValuePair<string, string>>? environment = null,
+        LocalLaunchPassThrough? passThrough = null)
+    {
+        string installDir = Path.GetDirectoryName(path) ?? string.Empty;
+        var finalArgs = ExpandArguments(arguments, installDir, gameDir, gameExe).ToList();
+        var finalEnv = NormalizeEnvironment(environment);
+        if (passThrough is null)
+            return (finalArgs.ToArray(), finalEnv);
+
+        bool HasFlag(params string[] flags) => finalArgs.Any(arg =>
+            flags.Any(flag =>
+                string.Equals(arg, flag, StringComparison.OrdinalIgnoreCase)
+                || arg.StartsWith(flag + "=", StringComparison.OrdinalIgnoreCase)));
+
+        bool isLeonida = string.Equals(Path.GetFileName(path), "leonida.exe", StringComparison.OrdinalIgnoreCase);
+        if (isLeonida)
+        {
+            foreach (var pair in BuildLeonidaPassThroughEnv(passThrough))
+            {
+                if (!finalEnv.ContainsKey(pair.Key))
+                    finalEnv[pair.Key] = pair.Value;
+            }
+            if (passThrough.SeriesS && !HasFlag("--console", "--series-s"))
+            {
+                finalArgs.Add("--console");
+                finalArgs.Add("series-s");
+            }
+            foreach (var pair in passThrough.ExtraSets)
+            {
+                string key = pair.Key.Trim();
+                if (EnvVarNamePattern.IsMatch(key) && !finalEnv.ContainsKey(key))
+                    finalEnv[key] = pair.Value;
+            }
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(passThrough.Res) && !HasFlag("--res"))
+            {
+                finalArgs.Add("--res");
+                finalArgs.Add(passThrough.Res);
+            }
+            if (!string.IsNullOrWhiteSpace(passThrough.Dlss) && !HasFlag("--dlss"))
+            {
+                finalArgs.Add("--dlss");
+                finalArgs.Add(passThrough.Dlss);
+            }
+            if (!string.IsNullOrWhiteSpace(passThrough.FgType) && !HasFlag("--fg-type"))
+            {
+                finalArgs.Add("--fg-type");
+                finalArgs.Add(passThrough.FgType);
+            }
+            if (passThrough.Framegen > 0 && !HasFlag("--framegen"))
+            {
+                finalArgs.Add("--framegen");
+                finalArgs.Add(passThrough.Framegen.ToString(CultureInfo.InvariantCulture));
+            }
+            if (passThrough.Fps > 0 && !HasFlag("--fps"))
+            {
+                finalArgs.Add("--fps");
+                finalArgs.Add(passThrough.Fps.ToString(CultureInfo.InvariantCulture));
+            }
+            if (passThrough.SeriesS && !HasFlag("--series-s", "--console"))
+                finalArgs.Add("--series-s");
+            foreach (var pair in passThrough.ExtraSets)
+            {
+                if (string.IsNullOrWhiteSpace(pair.Key))
+                    continue;
+                finalArgs.Add("--set");
+                finalArgs.Add($"{pair.Key}={pair.Value}");
+            }
+        }
+
+        if (passThrough.ExtraArgs.Count > 0)
+            finalArgs.AddRange(ExpandArguments(passThrough.ExtraArgs, installDir, gameDir, gameExe));
+
+        return (finalArgs.ToArray(), finalEnv);
+    }
+
+    private static Dictionary<string, string> BuildLeonidaPassThroughEnv(LocalLaunchPassThrough parameters)
+    {
+        var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string res = (parameters.Res ?? string.Empty).Trim().ToLowerInvariant();
+        string output = res switch
+        {
+            "720" => "1280x720",
+            "1080" => "1920x1080",
+            "1440" or "1080to1440" => "2560x1440",
+            "4k" => "3840x2160",
+            _ when res.Contains('x', StringComparison.Ordinal) => res,
+            _ => string.Empty,
+        };
+        if (output.Length > 0)
+            env["LEONIDA_OUTPUT"] = output;
+
+        string dlss = (parameters.Dlss ?? string.Empty).Trim().ToLowerInvariant();
+        switch (dlss)
+        {
+            case "dlaa":
+                env["LEONIDA_UPSCALE"] = "dlss";
+                env["LEONIDA_RENDER_SCALE"] = "1";
+                break;
+            case "quality":
+                env["LEONIDA_UPSCALE"] = "dlss";
+                env["LEONIDA_RENDER_SCALE"] = "0.6667";
+                break;
+            case "balanced":
+                env["LEONIDA_UPSCALE"] = "dlss";
+                env["LEONIDA_RENDER_SCALE"] = "0.6";
+                break;
+            case "performance":
+                env["LEONIDA_UPSCALE"] = "dlss";
+                env["LEONIDA_RENDER_SCALE"] = "0.5";
+                break;
+            case "ultraperformance":
+                env["LEONIDA_UPSCALE"] = "dlss";
+                env["LEONIDA_RENDER_SCALE"] = "0.3333";
+                break;
+            case "off" when res == "1080to1440":
+                env["LEONIDA_RENDER_SCALE"] = "0.75";
+                break;
+        }
+
+        if (parameters.Framegen > 0)
+        {
+            bool wantsFsr = parameters.FgType is "fsr" or "fsr4";
+            if (wantsFsr)
+                env["LEONIDA_FSR_FRAMEGEN"] = "1";
+            else
+                env["LEONIDA_FRAME_GEN"] = Math.Clamp(parameters.Framegen, 2, 6).ToString(CultureInfo.InvariantCulture);
+        }
+
+        env["LEONIDA_FPS_CAP"] = parameters.Fps is <= 0 or >= 1000
+            ? "0"
+            : parameters.Fps.ToString(CultureInfo.InvariantCulture);
+
+        if (!string.Equals(parameters.RayTracing, "off", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(parameters.RayTracing))
+        {
+            env["LEONIDA_HW_RT"] = "1";
+        }
+
+        if (string.Equals(parameters.VSync, "off", StringComparison.OrdinalIgnoreCase))
+            env["LEONIDA_TEARING"] = "1";
+        else if (string.Equals(parameters.VSync, "on", StringComparison.OrdinalIgnoreCase))
+            env["LEONIDA_TEARING"] = "0";
+
+        return env;
+    }
+
     internal static ProcessStartInfo StartInfo(string path, IEnumerable<string> arguments,
         string? gameDir = null, string? gameExe = null,
-        IEnumerable<KeyValuePair<string, string>>? environment = null)
+        IEnumerable<KeyValuePair<string, string>>? environment = null,
+        LocalLaunchPassThrough? passThrough = null)
     {
         string installDir = Path.GetDirectoryName(path)!;
         var info = new ProcessStartInfo(path)
@@ -316,9 +489,11 @@ internal static class LauncherLocalRepository
             WorkingDirectory = installDir,
             UseShellExecute = false,
         };
-        foreach (string argument in ExpandArguments(arguments, installDir, gameDir ?? string.Empty, gameExe ?? string.Empty))
+        var (finalArgs, finalEnv) = BuildEffectiveLaunch(
+            path, arguments, gameDir ?? string.Empty, gameExe ?? string.Empty, environment, passThrough);
+        foreach (string argument in finalArgs)
             info.ArgumentList.Add(argument);
-        foreach (var pair in NormalizeEnvironment(environment))
+        foreach (var pair in finalEnv)
             info.Environment[pair.Key] = pair.Value;
         return info;
     }

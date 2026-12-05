@@ -51,6 +51,15 @@ internal static class LauncherOptionSets
         ("launchParamsFgFsr4", "fsr4"),
     ];
 
+    /// <summary>帧生成倍率（0 = 关闭，2/3/4 = 多帧生成），供设置页与右侧浮层共用。</summary>
+    internal static readonly (string Key, int Value)[] FramegenMultipliers =
+    [
+        ("launchParamsFgMultiOff", 0),
+        ("launchParamsFgMulti2x", 2),
+        ("launchParamsFgMulti3x", 3),
+        ("launchParamsFgMulti4x", 4),
+    ];
+
     internal static readonly (string Key, string Value)[] RayTracingModes =
     [
         ("launchParamsRtOff", "off"),

@@ -196,9 +196,10 @@ internal sealed class LauncherPluginHost
                 SaveDisabledList();
             if (plugin.Enabled) return true;
             string folder = plugin.Folder;
+            bool isBuiltIn = plugin.IsBuiltIn;
             plugin.ReleaseReferences();
             _plugins.Remove(plugin);
-            LoadOne(folder);
+            LoadOne(folder, isBuiltIn: isBuiltIn);
             return _plugins.Any(candidate => candidate.Enabled &&
                 string.Equals(candidate.Manifest.Id, pluginId, StringComparison.OrdinalIgnoreCase));
         }
@@ -213,7 +214,7 @@ internal sealed class LauncherPluginHost
         return true;
     }
 
-    /// <summary>Copy a plugin folder (or a folder containing one) into <c>plugins/</c>.</summary>
+    /// <summary>Copy a plugin folder (or a folder containing one) into user <c>plugins/</c>.</summary>
     internal (bool Ok, string Message) Install(string sourceDirectory)
     {
         try
@@ -228,12 +229,28 @@ internal sealed class LauncherPluginHost
             if (root.Length == 0)
                 return (false, $"没有找到 {PluginContract.ManifestFileName}");
 
+            try
+            {
+                using var stream = File.OpenRead(Path.Combine(root, PluginContract.ManifestFileName));
+                var incoming = System.Text.Json.JsonSerializer.Deserialize<PluginManifest>(stream, PluginJson.Options);
+                if (incoming is not null && incoming.Id.Length > 0
+                    && _plugins.Any(p => p.IsBuiltIn && string.Equals(p.Manifest.Id, incoming.Id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return (false, $"与内置插件 {incoming.Id} 冲突，无法覆盖内置插件");
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                // Let LoadOne report invalid manifest after copy if unreadable, unless another copy failed.
+            }
+
+            string userRoot = UserPluginRoot();
             string name = Path.GetFileName(root);
-            string target = Path.Combine(PluginRoot(), name);
+            string target = Path.Combine(userRoot, name);
             if (Directory.Exists(target))
                 return (false, $"已存在同名插件目录：{name}");
 
-            Directory.CreateDirectory(PluginRoot());
+            Directory.CreateDirectory(userRoot);
             CopyTree(root, target);
             ScanForNew();
             return (true, $"已安装：{Path.GetFileName(target)}");
@@ -282,6 +299,8 @@ internal sealed class LauncherPluginHost
             string.Equals(candidate.Manifest.Id, pluginId, StringComparison.OrdinalIgnoreCase));
         if (plugin is null)
             return (false, "没有找到插件");
+        if (plugin.IsBuiltIn)
+            return (false, "内置插件随启动器分发，请使用开关停用");
 
         try
         {
@@ -336,35 +355,50 @@ internal sealed class LauncherPluginHost
     /// <summary>Delete folders left behind by an earlier <see cref="Remove"/>.</summary>
     internal void CleanupRemoved()
     {
-        try
+        foreach (var (root, _) in PluginScanRoots())
         {
-            string root = PluginRoot();
-            if (!Directory.Exists(root))
-                return;
-            foreach (string dir in Directory.GetDirectories(root, ".removed-*"))
+            try
             {
-                try
+                if (!Directory.Exists(root))
+                    continue;
+                foreach (string dir in Directory.GetDirectories(root, ".removed-*"))
                 {
-                    Directory.Delete(dir, recursive: true);
-                    LauncherLog.Write("plugins", $"已清理残留插件目录：{Path.GetFileName(dir)}");
-                }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                {
-                    // Still locked; try again next time.
+                    try
+                    {
+                        Directory.Delete(dir, recursive: true);
+                        LauncherLog.Write("plugins", $"已清理残留插件目录：{Path.GetFileName(dir)}");
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    {
+                        // Still locked; try again next time.
+                    }
                 }
             }
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+            }
         }
     }
 
-    internal static string PluginRootForManagement() => PluginRoot();
+    internal static string PluginRootForManagement() => UserPluginRoot();
 
-    internal static string PluginRoot()
+    internal static string BuiltInPluginRoot() =>
+        Path.Combine(AppContext.BaseDirectory, PluginContract.PluginDirectoryName);
+
+    internal static string UserPluginRoot() =>
+        Path.Combine(LauncherPaths.DataDir, PluginContract.PluginDirectoryName);
+
+    internal static string PluginRoot() => BuiltInPluginRoot();
+
+    internal static IReadOnlyList<(string Root, bool IsBuiltIn)> PluginScanRoots()
     {
-        string baseDir = AppContext.BaseDirectory;
-        return Path.Combine(baseDir, PluginContract.PluginDirectoryName);
+        string builtIn = BuiltInPluginRoot();
+        string user = UserPluginRoot();
+        string normBuiltIn = Path.GetFullPath(builtIn).TrimEnd('\\', '/');
+        string normUser = Path.GetFullPath(user).TrimEnd('\\', '/');
+        if (string.Equals(normBuiltIn, normUser, StringComparison.OrdinalIgnoreCase))
+            return [(builtIn, true)];
+        return [(builtIn, true), (user, false)];
     }
 
     /// <summary>Discover, validate and initialize every plugin. Never throws.</summary>
@@ -388,39 +422,42 @@ internal sealed class LauncherPluginHost
     internal List<LoadedPlugin> ScanForNew(bool initiallyDisabled = false)
     {
         var added = new List<LoadedPlugin>();
-        string root;
-        try
+        foreach (var (root, isBuiltIn) in PluginScanRoots())
         {
-            root = PluginRoot();
-            if (!Directory.Exists(root))
-                return added;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            LauncherLog.Write("plugins", $"无法读取插件目录：{error.Message}");
-            return added;
-        }
-
-        string[] folders;
-        try
-        {
-            folders = Directory.GetDirectories(root);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            LauncherLog.Write("plugins", $"枚举插件失败：{error.Message}");
-            return added;
-        }
-
-        Array.Sort(folders, StringComparer.OrdinalIgnoreCase);
-        foreach (string folder in folders)
-        {
-            int before = _plugins.Count;
-            if (IsAlreadyLoaded(folder))
+            try
+            {
+                if (!Directory.Exists(root))
+                    continue;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                LauncherLog.Write("plugins", $"无法读取插件目录：{error.Message}");
                 continue;
-            LoadOne(folder, initiallyDisabled);
-            if (_plugins.Count > before)
-                added.Add(_plugins[^1]);
+            }
+
+            string[] folders;
+            try
+            {
+                folders = Directory.GetDirectories(root);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                LauncherLog.Write("plugins", $"枚举插件失败：{error.Message}");
+                continue;
+            }
+
+            Array.Sort(folders, StringComparer.OrdinalIgnoreCase);
+            foreach (string folder in folders)
+            {
+                if (Path.GetFileName(folder).StartsWith(".removed-", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                int before = _plugins.Count;
+                if (IsAlreadyLoaded(folder))
+                    continue;
+                LoadOne(folder, initiallyDisabled, isBuiltIn);
+                if (_plugins.Count > before)
+                    added.Add(_plugins[^1]);
+            }
         }
 
         if (added.Count > 0)
@@ -458,7 +495,7 @@ internal sealed class LauncherPluginHost
         return false;
     }
 
-    private void LoadOne(string folder, bool initiallyDisabled = false)
+    private void LoadOne(string folder, bool initiallyDisabled = false, bool isBuiltIn = false)
     {
         string name = Path.GetFileName(folder);
         string manifestPath = Path.Combine(folder, PluginContract.ManifestFileName);
@@ -494,7 +531,7 @@ internal sealed class LauncherPluginHost
             return;
         }
 
-        var loaded = new LoadedPlugin(manifest, folder);
+        var loaded = new LoadedPlugin(manifest, folder, isBuiltIn);
 
         // A plugin the player switched off is remembered by id and never instantiated.
         if (initiallyDisabled) _disabled.Add(manifest.Id);
@@ -636,9 +673,10 @@ internal sealed class LauncherPluginHost
             return false;
 
         string folder = plugin.Folder;
+        bool isBuiltIn = plugin.IsBuiltIn;
         plugin.ReleaseReferences();
         _plugins.Remove(plugin);
-        LoadOne(folder);
+        LoadOne(folder, isBuiltIn: isBuiltIn);
         return _plugins.Any(candidate => candidate.Enabled &&
             string.Equals(candidate.Manifest.Id, pluginId, StringComparison.OrdinalIgnoreCase));
     }
@@ -709,14 +747,16 @@ internal sealed class LauncherPluginHost
 /// <summary>One discovered plugin and its runtime state.</summary>
 internal sealed class LoadedPlugin
 {
-    internal LoadedPlugin(PluginManifest manifest, string folder)
+    internal LoadedPlugin(PluginManifest manifest, string folder, bool isBuiltIn = false)
     {
         Manifest = manifest;
         Folder = folder;
+        IsBuiltIn = isBuiltIn;
     }
 
     internal PluginManifest Manifest { get; }
     internal string Folder { get; }
+    internal bool IsBuiltIn { get; }
     internal bool Enabled { get; set; }
 
     /// <summary>True when the player switched it off in settings (not a load failure).</summary>
