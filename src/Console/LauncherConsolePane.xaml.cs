@@ -68,6 +68,7 @@ public sealed partial class LauncherConsolePane : UserControl
     private HintState _hint = HintState.None;
     private bool _reduceMotion;
     private AppearanceMotionEffects _motionEffects = AppearanceMotionEffects.Full;
+    private bool _highContrast;
     private SolidColorBrush? _backdropSpeedTint;
     private SolidColorBrush? _paneSpeedTint;
     private int _animationGeneration;
@@ -149,7 +150,8 @@ public sealed partial class LauncherConsolePane : UserControl
     }
 
     internal void ApplyPalette(Brush surface, Brush line, Brush title, Brush text, Brush muted,
-        Brush accent, Brush accentSoft, Brush logSurface, Brush logText)
+        Brush accent, Brush accentSoft, Brush logSurface, Brush logText,
+        Brush? backdrop = null, bool isDark = true, bool highContrast = false)
     {
         // 必须原地改 Color，不能替换 Resources 里的条目：
         // XAML 里的 {StaticResource} 在加载时就把 brush 对象抓走了，
@@ -187,10 +189,24 @@ public sealed partial class LauncherConsolePane : UserControl
         _levelDebug = LauncherPalette.Mix(logColor, ((SolidColorBrush)logSurface).Color, 0.35);
 
         PaneSurface.BorderBrush = lineBrush;
-        PaneAcrylic.TintColor = ((SolidColorBrush)surfaceBrush).Color;
-        PaneAcrylic.FallbackColor = ((SolidColorBrush)surfaceBrush).Color;
-        BackdropAcrylic.TintColor = ((SolidColorBrush)surfaceBrush).Color;
-        BackdropAcrylic.FallbackColor = ((SolidColorBrush)surfaceBrush).Color;
+        Color elevatedColor = ((SolidColorBrush)surfaceBrush).Color;
+        Color backdropBase = (backdrop as SolidColorBrush)?.Color ?? elevatedColor;
+        Color backdropTint = highContrast
+            ? backdropBase
+            : isDark
+                ? backdropBase
+                : LauncherPalette.Mix(elevatedColor, backdropBase, 0.30);
+        PaneAcrylic.TintColor = elevatedColor;
+        PaneAcrylic.TintOpacity = highContrast ? 1 : isDark ? 0.88 : 0.88;
+        PaneAcrylic.TintLuminosityOpacity = highContrast ? 1 : isDark ? 0.90 : 0.95;
+        PaneAcrylic.FallbackColor = elevatedColor;
+        BackdropAcrylic.TintColor = backdropTint;
+        BackdropAcrylic.TintOpacity = highContrast ? 1 : isDark ? 0.48 : 0.50;
+        BackdropAcrylic.TintLuminosityOpacity = highContrast ? 1 : isDark ? 0.62 : 0.82;
+        BackdropAcrylic.FallbackColor = highContrast
+            ? backdropBase
+            : LauncherPalette.WithAlpha(LauncherPalette.Mix(backdropTint, elevatedColor, 0.18), isDark ? (byte)214 : (byte)222);
+        _highContrast = highContrast;
         ApplySurfaceEffects();
         PaneHeading.Foreground = titleBrush;
         PaneSubtitle.Foreground = mutedBrush;
@@ -240,7 +256,7 @@ public sealed partial class LauncherConsolePane : UserControl
 
     private void ApplySurfaceEffects()
     {
-        if (_motionEffects == AppearanceMotionEffects.Full)
+        if (!_highContrast && _motionEffects == AppearanceMotionEffects.Full)
         {
             if (!ReferenceEquals(Backdrop.Background, BackdropAcrylic))
                 Backdrop.Background = BackdropAcrylic;
@@ -250,14 +266,16 @@ public sealed partial class LauncherConsolePane : UserControl
         }
 
         _backdropSpeedTint ??= new SolidColorBrush();
-        var backdropTint = LauncherPalette.SpeedTint(BackdropAcrylic);
+        var backdropTint = _highContrast
+            ? LauncherPalette.OpaqueSpeedTint(BackdropAcrylic)
+            : LauncherPalette.SpeedTint(BackdropAcrylic);
         if (_backdropSpeedTint.Color != backdropTint)
             _backdropSpeedTint.Color = backdropTint;
         if (!ReferenceEquals(Backdrop.Background, _backdropSpeedTint))
             Backdrop.Background = _backdropSpeedTint;
 
         _paneSpeedTint ??= new SolidColorBrush();
-        var paneTint = LauncherPalette.SpeedTint(PaneAcrylic);
+        var paneTint = LauncherPalette.OpaqueSpeedTint(PaneAcrylic);
         if (_paneSpeedTint.Color != paneTint)
             _paneSpeedTint.Color = paneTint;
         if (!ReferenceEquals(PaneSurface.Background, _paneSpeedTint))
@@ -363,10 +381,10 @@ public sealed partial class LauncherConsolePane : UserControl
 
         PaneTranslation.X = PaneWidthValue;
         OverlayRoot.Opacity = 0;
-        Visibility = Visibility.Collapsed;
         _isOpen = false;
         _isClosing = false;
         _activeStoryboard = null;
+        Visibility = Visibility.Collapsed;
         // 关闭只是停止观察：计时器要退掉，避免后台空转。
         StopPump();
         Dismissed?.Invoke(this, EventArgs.Empty);

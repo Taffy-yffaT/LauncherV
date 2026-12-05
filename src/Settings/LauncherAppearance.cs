@@ -295,11 +295,11 @@ internal readonly record struct LauncherPalette(Color Background, Color Surface,
             ? (dark ? Rgb(0x3F454D) : Rgb(0xDDE1E6))
             : (dark ? Rgb(0x3E3147) : Rgb(0xE8D6E1));
         bool hasLauncherAccent = TryGetAccentPresetColor(launcherAccentId, out var launcherAccent);
-        // Keep the Vice City preset distinct from the default crimson.
+        // Default accent: GTA Vice City Pink (vibrant rose-magenta with crisp white text in Light >=4.5:1, neon pink in Dark).
         var defaultVicePink = dark ? Rgb(0xFF5C9D) : Rgb(0xD62B6C);
         if (hasLauncherAccent && string.Equals(launcherAccentId, "vice-city-pink", StringComparison.Ordinal))
             launcherAccent = defaultVicePink;
-        var accent = hasLauncherAccent ? launcherAccent : hasThemeAccent ? themeAccent : hasAccountAccent ? accountAccent : (dark ? Rgb(0xD12A45) : Rgb(0xB91D39));
+        var accent = hasLauncherAccent ? launcherAccent : hasThemeAccent ? themeAccent : hasAccountAccent ? accountAccent : defaultVicePink;
         if (hasAccountAccent && !hasThemeAccent && !hasLauncherAccent)
         {
             background = Mix(background, accent, dark ? 0.05 : 0.08);

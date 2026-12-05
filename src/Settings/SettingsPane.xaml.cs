@@ -342,20 +342,33 @@ public sealed partial class SettingsPane : UserControl
             (Brush)Resources["AccentStrongBrush"], (Brush)Resources["AccentSoftBrush"]);
         ApplyRoundedSettings();
         RepositoryManageControl.ApplyCornerStyle(LauncherDialogTheme.RoundedFromResources());
-        // 设置面板三层：完整档保留毛玻璃（TintColor 跟随调色板），极速档换成等效半透明实色。
-        // 两种档位的着色值都从调色板算，切换档位只需要换画笔，不必重算颜色。
+        // 设置面板三层：完整档保留毛玻璃（按深浅主题调校 TintOpacity / Luminosity / FallbackColor，
+        // 避免浅色主题下对透明窗口模糊出浑浊深灰），极速档按同一批参数折算等效压暗实色。
         Color backdropTint = highContrast
             ? palette.Background
-            : WithAlpha(LauncherPalette.Mix(palette.Background, palette.Surface, 0.34), 210);
+            : palette.IsDark
+                ? palette.Background
+                : LauncherPalette.Mix(palette.Surface, palette.Background, 0.30);
         Color paneTint = highContrast
             ? palette.Surface
-            : WithAlpha(LauncherPalette.Mix(palette.Surface, palette.Background, 0.08), 247);
+            : LauncherPalette.Mix(palette.Surface, palette.Background, palette.IsDark ? 0.14 : 0.10);
         Color detailTint = highContrast
             ? palette.Background
-            : WithAlpha(LauncherPalette.Mix(palette.Background, palette.Surface, palette.IsDark ? 0.25 : 0.65), 247);
+            : LauncherPalette.Mix(palette.Background, palette.Surface, palette.IsDark ? 0.30 : 0.72);
         BackdropAcrylic.TintColor = backdropTint;
+        BackdropAcrylic.TintOpacity = highContrast ? 1 : palette.IsDark ? 0.48 : 0.50;
+        BackdropAcrylic.TintLuminosityOpacity = highContrast ? 1 : palette.IsDark ? 0.62 : 0.82;
+        BackdropAcrylic.FallbackColor = highContrast
+            ? palette.Background
+            : WithAlpha(LauncherPalette.Mix(backdropTint, palette.Surface, 0.18), palette.IsDark ? (byte)214 : (byte)222);
         PaneAcrylic.TintColor = paneTint;
+        PaneAcrylic.TintOpacity = highContrast ? 1 : palette.IsDark ? 0.84 : 0.82;
+        PaneAcrylic.TintLuminosityOpacity = highContrast ? 1 : palette.IsDark ? 0.88 : 0.94;
+        PaneAcrylic.FallbackColor = paneTint;
         DetailPaneAcrylic.TintColor = detailTint;
+        DetailPaneAcrylic.TintOpacity = highContrast ? 1 : palette.IsDark ? 0.88 : 0.88;
+        DetailPaneAcrylic.TintLuminosityOpacity = highContrast ? 1 : palette.IsDark ? 0.92 : 0.96;
+        DetailPaneAcrylic.FallbackColor = detailTint;
         ApplyMotionEffects(settings.MotionEffects, highContrast);
         PaneSurface.BorderBrush = (Brush)Resources["LineBrush"];
         DetailPane.BorderBrush = (Brush)Resources["LineBrush"];
@@ -879,6 +892,10 @@ public sealed partial class SettingsPane : UserControl
         SetBrush("AccentSoftBrush", accentSoft);
         SetBrush("OnAccentSoftBrush", palette.OnAccentSoft);
         SetBrush("CategoryButtonBrush", default);
+        SetBrush("CategoryHoverBrush", highContrast ? accentSoft
+            : WithAlpha(LauncherPalette.Mix(palette.Surface, palette.Accent, palette.IsDark ? 0.26 : 0.18), palette.IsDark ? (byte)136 : (byte)152));
+        SetBrush("CategoryPressedBrush", highContrast ? accentSoft
+            : WithAlpha(LauncherPalette.Mix(palette.Surface, palette.Accent, palette.IsDark ? 0.38 : 0.28), palette.IsDark ? (byte)168 : (byte)184));
         SetBrush("SelectedCategoryBrush", accentSoft);
         SetBrush("CategoryTextBrush", muted);
         SetBrush("SelectedCategoryTextBrush", highContrast ? palette.OnAccentSoft : text);

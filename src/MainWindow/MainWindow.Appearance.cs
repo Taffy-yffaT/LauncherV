@@ -181,19 +181,26 @@ public sealed partial class MainWindow
         SetBrush(Root.Resources, "FocusHaloBrush", _palette.Background);
         SetBrush(Root.Resources, "BadgeBrush", _palette.AccentSoft);
         SetBrush(Root.Resources, "BadgeLabelBrush", _palette.OnAccentSoft);
-        SetBrush(LaunchButton.Resources, "ButtonBackgroundPointerOver", _highContrast ? _palette.Accent :
-            LauncherPalette.Mix(_palette.Accent, _palette.AccentText, 0.06));
-        SetBrush(LaunchButton.Resources, "ButtonBackgroundPressed", _highContrast ? _palette.Accent :
-            LauncherPalette.Mix(_palette.Accent, _palette.AccentText, 0.12));
-        SetBrush(LaunchButton.Resources, "ButtonForegroundPointerOver", _palette.AccentText);
-        SetBrush(LaunchButton.Resources, "ButtonForegroundPressed", _palette.AccentText);
-        // Keep the gradient on the normal state; native hover/press/disabled and focus stay intact.
-        var awayFromText = _palette.AccentText.R > 128 ? Colors.Black : Colors.White;
+        bool lightTextOnAccent = _palette.AccentText.R > 128;
+        Color launchHover = _highContrast ? _palette.Accent
+            : lightTextOnAccent ? LauncherPalette.Mix(_palette.Accent, Colors.White, 0.10)
+            : LauncherPalette.Mix(_palette.Accent, Colors.White, 0.22);
+        Color launchPressed = _highContrast ? _palette.Accent
+            : lightTextOnAccent ? LauncherPalette.Mix(_palette.Accent, Colors.Black, 0.22)
+            : LauncherPalette.Mix(_palette.Accent, Colors.Black, 0.10);
+        Color launchBorder = _highContrast ? _palette.AccentText
+            : LauncherPalette.Mix(_palette.Accent, Colors.White, _palette.IsDark ? 0.24 : 0.16);
+        SetBrush(Root.Resources, "LaunchHoverBrush", launchHover);
+        SetBrush(Root.Resources, "LaunchPressedBrush", launchPressed);
+        SetBrush(Root.Resources, "LaunchBorderBrush", launchBorder);
+        // Subtle vertical luminance gradient that keeps >=4.5:1 contrast for both white and dark ink labels.
         LaunchButton.Background = _highContrast
             ? new SolidColorBrush(_palette.Accent)
-            : VerticalGradient(_palette.Accent, LauncherPalette.Mix(_palette.Accent, awayFromText, 0.22));
+            : lightTextOnAccent
+                ? VerticalGradient(_palette.Accent, LauncherPalette.Mix(_palette.Accent, Colors.Black, 0.16))
+                : VerticalGradient(LauncherPalette.Mix(_palette.Accent, Colors.White, 0.14), _palette.Accent);
         Root.Background = new SolidColorBrush(translucent ? Colors.Transparent : _palette.Background);
-        TitleBar.Background = new SolidColorBrush(translucent ? LauncherPalette.WithAlpha(_palette.Title, 96) : _palette.Title);
+        TitleBar.Background = new SolidColorBrush(translucent ? LauncherPalette.WithAlpha(_palette.Title, _palette.IsDark ? (byte)112 : (byte)138) : _palette.Title);
         SetCaptionColors();
         ApplyStageAppearance();
         if (_appearance.ScaleMode == AppearanceScaleMode.Adaptive)
@@ -233,7 +240,7 @@ public sealed partial class MainWindow
             new SolidColorBrush(_palette.Text), new SolidColorBrush(_palette.Text),
             new SolidColorBrush(_palette.Muted), new SolidColorBrush(_palette.AccentStrong),
             new SolidColorBrush(_palette.AccentSoft), new SolidColorBrush(logSurface),
-            new SolidColorBrush(logText));
+            new SolidColorBrush(logText), new SolidColorBrush(_palette.Background), _palette.IsDark, _highContrast);
         ConsolePane.SetReduceMotion(_reduceMotion);
     }
 
@@ -243,7 +250,7 @@ public sealed partial class MainWindow
         ParamsFlyout.ApplyPalette(
             new SolidColorBrush(_palette.Surface), new SolidColorBrush(_palette.Line),
             new SolidColorBrush(_palette.Text), new SolidColorBrush(_palette.Text),
-            new SolidColorBrush(_palette.Muted), new SolidColorBrush(_palette.AccentStrong),
+            new SolidColorBrush(_palette.Muted), new SolidColorBrush(_palette.Accent),
             new SolidColorBrush(_palette.AccentSoft), new SolidColorBrush(_palette.AccentText),
             new SolidColorBrush(_palette.Background), _palette.IsDark, _highContrast);
         ParamsFlyout.SetReduceMotion(_reduceMotion);
@@ -261,6 +268,7 @@ public sealed partial class MainWindow
         var effects = _appearance.MotionEffects;
         ConsolePane.SetMotionEffects(effects);
         ParamsFlyout.SetMotionEffects(effects);
+        RepositoryPickerPanel.SetMotionEffects(effects);
         _mainFocusFrost.SetMotionEffects(effects);
 
         if (_appliedMotionEffects == effects)

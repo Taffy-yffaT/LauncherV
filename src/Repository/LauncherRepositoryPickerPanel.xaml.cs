@@ -46,9 +46,12 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
     private Storyboard? _searchStoryboard;
     private Brush _seatBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
     private Brush _mutedBrush = new SolidColorBrush(Microsoft.UI.Colors.Gray);
+    private AppearanceMotionEffects _motionEffects = AppearanceMotionEffects.Full;
+    private bool _highContrast;
+    private SolidColorBrush? _scrimSpeedTint;
 
-    /// <summary>遮罩最终不透明度：够暗能压住背景，又不至于让面板像模态对话框。</summary>
-    private const double ScrimTargetOpacity = 0.10;
+    /// <summary>遮罩最终不透明度：毛玻璃自身的 TintOpacity 已控制通透感，容器淡入到 1 即可。</summary>
+    private const double ScrimTargetOpacity = 1.0;
 
     /// <summary>面板收起时下滑的距离，与 XAML 里的初始 Y 保持一致。</summary>
     private const double SheetClosedOffset = 12;
@@ -138,7 +141,8 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
         Rebuild();
     }
 
-    internal void ApplyPalette(Brush surface, Brush line, Brush text, Brush muted, Brush accent, Brush accentSoft)
+    internal void ApplyPalette(Brush surface, Brush line, Brush text, Brush muted, Brush accent, Brush accentSoft,
+        Brush? backdrop = null, bool isDark = true, bool highContrast = false)
     {
         Tint("PanelSurfaceBrush", surface);
         Tint("PanelLineBrush", line);
@@ -148,10 +152,31 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
         Tint("PanelAccentSoftBrush", accentSoft);
         _seatBrush = surface;
         _mutedBrush = muted;
+        _highContrast = highContrast;
+
+        Windows.UI.Color elevatedColor = (surface as SolidColorBrush)?.Color ?? Microsoft.UI.Colors.Transparent;
+        Windows.UI.Color backdropBase = (backdrop as SolidColorBrush)?.Color ?? elevatedColor;
+        Windows.UI.Color backdropTint = highContrast
+            ? backdropBase
+            : isDark
+                ? backdropBase
+                : LauncherPalette.Mix(elevatedColor, backdropBase, 0.30);
+
+        BackdropAcrylic.TintColor = backdropTint;
+        BackdropAcrylic.TintOpacity = highContrast ? 1 : isDark ? 0.44 : 0.48;
+        BackdropAcrylic.TintLuminosityOpacity = highContrast ? 1 : isDark ? 0.58 : 0.80;
+        BackdropAcrylic.FallbackColor = highContrast
+            ? backdropBase
+            : LauncherPalette.WithAlpha(LauncherPalette.Mix(backdropTint, elevatedColor, 0.18), isDark ? (byte)204 : (byte)216);
+
+        SheetAcrylic.TintColor = elevatedColor;
+        SheetAcrylic.TintOpacity = highContrast ? 1 : isDark ? 0.90 : 0.92;
+        SheetAcrylic.TintLuminosityOpacity = highContrast ? 1 : isDark ? 0.92 : 0.96;
+        SheetAcrylic.FallbackColor = elevatedColor;
 
         // XAML 里的 {StaticResource} 只在加载时解析一次，所以默认画刷就地改色（Tint），
         // 这里再把手写过画刷的元素直接赋值一遍，暗色主题才不会剩下加载时的默认色。
-        Sheet.Background = surface;
+        ApplySurfaceEffects();
         Sheet.BorderBrush = line;
         SearchBox.Background = surface;
         SearchBox.BorderBrush = line;
@@ -166,6 +191,35 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
         string? previous = (List.SelectedItem as LauncherRepositoryPickerItem)?.Key;
         Rebuild();
         RestoreSelection(previous);
+    }
+
+    internal void SetMotionEffects(AppearanceMotionEffects effects)
+    {
+        _motionEffects = effects;
+        ApplySurfaceEffects();
+    }
+
+    private void ApplySurfaceEffects()
+    {
+        if (!_highContrast && _motionEffects == AppearanceMotionEffects.Full)
+        {
+            if (!ReferenceEquals(Scrim.Background, BackdropAcrylic))
+                Scrim.Background = BackdropAcrylic;
+            if (!ReferenceEquals(Sheet.Background, SheetAcrylic))
+                Sheet.Background = SheetAcrylic;
+            return;
+        }
+
+        _scrimSpeedTint ??= new SolidColorBrush();
+        var scrimColor = _highContrast
+            ? LauncherPalette.WithAlpha(BackdropAcrylic.TintColor, 204)
+            : LauncherPalette.SpeedTint(BackdropAcrylic);
+        if (_scrimSpeedTint.Color != scrimColor)
+            _scrimSpeedTint.Color = scrimColor;
+        if (!ReferenceEquals(Scrim.Background, _scrimSpeedTint))
+            Scrim.Background = _scrimSpeedTint;
+        if (!ReferenceEquals(Sheet.Background, _seatBrush))
+            Sheet.Background = _seatBrush;
     }
 
     /// <summary>跟随启动器的圆角 / 直角设置：面板、搜索框、下拉、行与状态标签一起换。</summary>
@@ -990,7 +1044,7 @@ public sealed partial class LauncherRepositoryPickerPanel : UserControl
             return;
         if (List.SelectedIndex < 0)
             List.SelectedIndex = 0;
-        DeferFocus(List, FocusState.Keyboard);
+        DeferFocus(List, FocusState.Programmatic);
     }
 
     /// <summary>

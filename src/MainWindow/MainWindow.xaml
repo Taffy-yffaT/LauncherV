@@ -18,6 +18,9 @@
             <SolidColorBrush x:Key="MutedBrush" Color="#6C5566" />
             <SolidColorBrush x:Key="AccentBrush" Color="#D62B6C" />
             <SolidColorBrush x:Key="AccentLabelBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="LaunchHoverBrush" Color="#E0407E" />
+            <SolidColorBrush x:Key="LaunchPressedBrush" Color="#BC245D" />
+            <SolidColorBrush x:Key="LaunchBorderBrush" Color="#F06A9F" />
             <SolidColorBrush x:Key="GreetingAccentBrush" Color="#D62B6C" />
             <SolidColorBrush x:Key="GreetingOnlineBrush" Color="#167447" />
             <SolidColorBrush x:Key="FocusBrush" Color="#D62B6C" />
@@ -123,6 +126,52 @@
                     </VisualStateManager.VisualStateGroups>
                 </ContentPresenter>
             </ControlTemplate>
+            <!-- Dedicated primary CTA template so hover/pressed states stay saturated across all accent
+                 presets without WinUI's default semi-transparent ControlFillColorSecondary wash-out. -->
+            <ControlTemplate x:Key="LaunchButtonTemplate" TargetType="Button">
+                <ContentPresenter x:Name="ContentPresenter"
+                                  Background="{TemplateBinding Background}"
+                                  Foreground="{TemplateBinding Foreground}"
+                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                  BorderThickness="{TemplateBinding BorderThickness}"
+                                  CornerRadius="{TemplateBinding CornerRadius}"
+                                  Padding="{TemplateBinding Padding}"
+                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                  Content="{TemplateBinding Content}"
+                                  ContentTemplate="{TemplateBinding ContentTemplate}">
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="CommonStates">
+                            <VisualState x:Name="Normal" />
+                            <VisualState x:Name="PointerOver">
+                                <Storyboard>
+                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Background">
+                                        <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource LaunchHoverBrush}" />
+                                    </ObjectAnimationUsingKeyFrames>
+                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="BorderBrush">
+                                        <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource LaunchBorderBrush}" />
+                                    </ObjectAnimationUsingKeyFrames>
+                                </Storyboard>
+                            </VisualState>
+                            <VisualState x:Name="Pressed">
+                                <Storyboard>
+                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Background">
+                                        <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource LaunchPressedBrush}" />
+                                    </ObjectAnimationUsingKeyFrames>
+                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="BorderBrush">
+                                        <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource LaunchPressedBrush}" />
+                                    </ObjectAnimationUsingKeyFrames>
+                                </Storyboard>
+                            </VisualState>
+                            <VisualState x:Name="Disabled">
+                                <Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Opacity" To="0.52" Duration="0" />
+                                </Storyboard>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                </ContentPresenter>
+            </ControlTemplate>
         </Grid.Resources>
 
         <Grid.RowDefinitions>
@@ -140,7 +189,7 @@
                 <StackPanel x:Name="TitleBarContent" Orientation="Horizontal" Spacing="11" VerticalAlignment="Center" Margin="26,0,0,0">
                     <TextBlock Foreground="{StaticResource TextBrush}" FontSize="22" FontWeight="SemiBold" AutomationProperties.Name="Launcher VI"><Run Text="Launcher " /><Run Text="VI" Foreground="{StaticResource GreetingAccentBrush}" /></TextBlock>
                     <Border x:Name="VersionBadge" VerticalAlignment="Center" Padding="6,3" CornerRadius="4" Background="{StaticResource BadgeBrush}">
-                        <TextBlock x:Name="VersionBadgeText" Text="v0.1.1.0" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="Medium" />
+                        <TextBlock x:Name="VersionBadgeText" Text="v0.1.1.0" Foreground="{StaticResource BadgeLabelBrush}" FontSize="10" FontWeight="SemiBold" />
                     </Border>
                     <Button x:Name="UpdateChip" VerticalAlignment="Center" Padding="9,3" MinHeight="0" Height="24"
                             Background="{StaticResource BadgeBrush}" Foreground="{StaticResource BadgeLabelBrush}"
@@ -159,6 +208,7 @@
                          藏在二级菜单里太深；独立按钮也让「更多」回归它本来的任务列表职责。 -->
                     <Button x:Name="ConsoleButton" Width="34" Height="34" Padding="0" Background="Transparent"
                             BorderThickness="0" Foreground="{StaticResource MutedBrush}" CornerRadius="6"
+                            Template="{StaticResource RailButtonTemplate}"
                             Margin="0,0,6,0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             FocusVisualPrimaryBrush="{StaticResource FocusBrush}" FocusVisualSecondaryBrush="{StaticResource FocusHaloBrush}"
@@ -374,16 +424,11 @@
 
                         <Button x:Name="LaunchButton" Grid.Column="0" Padding="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                Background="{StaticResource AccentBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
+                                Background="{StaticResource AccentBrush}" BorderBrush="{StaticResource LaunchBorderBrush}" BorderThickness="1"
                                 Foreground="{StaticResource AccentLabelBrush}" CornerRadius="7"
+                                Template="{StaticResource LaunchButtonTemplate}"
                                 FocusVisualPrimaryBrush="{StaticResource FocusBrush}" FocusVisualSecondaryBrush="{StaticResource FocusHaloBrush}"
                                 AutomationProperties.AutomationId="LaunchButton" Click="LaunchButton_Click" RenderTransformOrigin="0.5,0.5">
-                            <Button.Resources>
-                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#E0407E" />
-                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#BC245D" />
-                                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF" />
-                                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFF" />
-                            </Button.Resources>
                             <Button.RenderTransform><ScaleTransform /></Button.RenderTransform>
                             <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <!-- 两种图标共用一个 FontIcon：

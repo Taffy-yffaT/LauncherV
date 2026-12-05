@@ -49,7 +49,7 @@ public sealed partial class MainWindow
     /// </summary>
     private void InitializePluginOverlays()
     {
-        foreach (FrameworkElement panel in new FrameworkElement[] { PreferencesPane, ConsolePane, RepositoryPickerPanel })
+        foreach (FrameworkElement panel in new FrameworkElement[] { PreferencesPane, ConsolePane, ParamsFlyout, RepositoryPickerPanel })
             panel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, OnOverlayPanelVisibilityChanged);
 
         PluginOverlayHost.SizeChanged += (_, _) => SyncOverlayGeometry();
@@ -66,11 +66,13 @@ public sealed partial class MainWindow
     {
         bool open = PreferencesPane.Visibility == Visibility.Visible
             || ConsolePane.Visibility == Visibility.Visible
+            || ParamsFlyout.Visibility == Visibility.Visible
             || RepositoryPickerPanel.Visibility == Visibility.Visible;
         if (open == _overlayPanelsOpen)
             return;
         _overlayPanelsOpen = open;
         ApplyOverlayVisibility();
+        ApplySettingsRail(reconcileDismissFocus: false);
     }
 
     /// <summary>

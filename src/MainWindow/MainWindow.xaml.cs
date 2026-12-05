@@ -113,10 +113,19 @@ public sealed partial class MainWindow : Window
             ApplySettingsRail();
             RefreshRepositoryList();
         };
-        // 运行日志二级界面关闭后恢复主界面交互，与设置面板同一套语义。
-        ConsolePane.Dismissed += (_, _) => SetMainInteractive(true);
-        // 画面参数浮层是轻量覆盖层，关闭后只恢复交互，不需要刷新整页。
-        ParamsFlyout.Dismissed += (_, _) => SetMainInteractive(true);
+        // 运行日志二级界面关闭后恢复主界面交互与左侧快捷栏，与设置面板同一套语义。
+        ConsolePane.Dismissed += (_, _) =>
+        {
+            SetMainInteractive(true);
+            ApplySettingsRail(reconcileDismissFocus: false);
+        };
+        // 画面参数浮层关闭后恢复主界面交互与左侧快捷栏。
+        ParamsFlyout.Dismissed += (_, _) =>
+        {
+            SetMainInteractive(true);
+            ApplySettingsRail(reconcileDismissFocus: false);
+        };
+        RepositoryPickerPanel.Dismissed += (_, _) => ApplySettingsRail(reconcileDismissFocus: false);
         ParamsFlyout.ParamsChanged += (_, _) => UpdateLaunchHint();
         _greetingTimer = DispatcherQueue.CreateTimer();
         _greetingTimer.Interval = TimeSpan.FromSeconds(30);

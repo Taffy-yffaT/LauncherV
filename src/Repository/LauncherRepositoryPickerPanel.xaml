@@ -43,14 +43,20 @@
     </UserControl.Resources>
 
     <Grid>
-        <!-- 遮罩是刻意的中性半透明黑，不随主题走；不透明度由打开/关闭动画驱动。 -->
-        <Rectangle x:Name="Scrim" Fill="Black" Opacity="0" Tapped="Scrim_Tapped" />
+        <!-- 全窗毛玻璃遮罩（极速档自动退化为等效半透明压暗），与设置/日志/参数浮层保持一致。 -->
+        <Grid x:Name="Scrim" Opacity="0" Tapped="Scrim_Tapped">
+            <Grid.Background>
+                <AcrylicBrush x:Name="BackdropAcrylic" TintColor="#FF120E16" TintOpacity="0.46" TintLuminosityOpacity="0.60" FallbackColor="#CC120E16" />
+            </Grid.Background>
+        </Grid>
 
         <Border x:Name="Sheet" Width="420" MaxHeight="468" MinHeight="0"
                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,22,88"
-                Background="{StaticResource PanelSurfaceBrush}"
                 BorderBrush="{StaticResource PanelLineBrush}" BorderThickness="1" CornerRadius="10"
                 RenderTransformOrigin="0.5,1">
+            <Border.Background>
+                <AcrylicBrush x:Name="SheetAcrylic" TintColor="#FF211B27" TintOpacity="0.90" TintLuminosityOpacity="0.92" FallbackColor="#FF211B27" />
+            </Border.Background>
             <Border.RenderTransform>
                 <TransformGroup>
                     <ScaleTransform x:Name="SheetScale" ScaleX="1" ScaleY="1" />
@@ -142,6 +148,11 @@
                                 <Setter Property="Margin" Value="0,0,0,3" />
                                 <Setter Property="CornerRadius" Value="6" />
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource PanelAccentBrush}" />
+                                <Setter Property="FocusVisualSecondaryBrush" Value="{StaticResource PanelAccentSoftBrush}" />
+                                <Setter Property="FocusVisualPrimaryThickness" Value="1.5" />
+                                <Setter Property="FocusVisualSecondaryThickness" Value="0" />
+                                <Setter Property="FocusVisualMargin" Value="0" />
                             </Style>
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
