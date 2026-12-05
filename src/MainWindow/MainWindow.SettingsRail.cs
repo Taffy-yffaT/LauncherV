@@ -256,8 +256,12 @@ public sealed partial class MainWindow
         if (reconcileDismissFocus && PreferencesPane.IsOpen)
             PreferencesPane.SetDismissFocus(enabled ? SettingsRailButton : SettingsButton);
 
-        bool show = enabled && !PreferencesPane.IsOpen && !_launchLoadingScreenOpen && !_themePlaybackHidesCaption;
-        SetSettingsRailVisible(show, animate: !PreferencesPane.IsOpen);
+        bool overlayOpen = PreferencesPane.IsOpen
+            || ConsolePane.Visibility == Visibility.Visible
+            || ParamsFlyout.Visibility == Visibility.Visible
+            || RepositoryPickerPanel.Visibility == Visibility.Visible;
+        bool show = enabled && !overlayOpen && !_launchLoadingScreenOpen && !_themePlaybackHidesCaption;
+        SetSettingsRailVisible(show, animate: !overlayOpen);
         UpdateFocusTargets();
         // Fixed cloud sources refresh once per launch (see StartCloudArchiveRefresh).
         StartCloudArchiveRefresh();

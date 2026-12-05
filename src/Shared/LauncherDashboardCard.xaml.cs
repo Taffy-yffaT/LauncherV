@@ -40,6 +40,8 @@ public sealed partial class LauncherDashboardCard : UserControl
         CardTitle.Foreground = muted;
         CardDetail.Foreground = muted;
         CardIcon.Foreground = accent;
+        CardProgress.Foreground = accent;
+        CardProgress.Background = accentSoft;
         StaleBadge.Background = accentSoft;
         StaleBadgeText.Foreground = accent;
     }

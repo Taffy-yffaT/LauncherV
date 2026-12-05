@@ -10,8 +10,10 @@ public sealed partial class MainWindow
 
     private void ParamsButton_Click(object sender, RoutedEventArgs args)
     {
-        if (_launchLoadingScreenOpen)
+        if (ParamsFlyout.IsOpen || _launchLoadingScreenOpen)
             return;
+        SetMainInteractive(false);
+        SetSettingsRailVisible(false, animate: false);
         ParamsFlyout.Open(ParamsButton, _reduceMotion);
         // 画面参数浮层自己有一批写死的圆角，Win10 档展开时补一遍直角。
         SyncCornerRadiiAfterLayout(ParamsFlyout);
@@ -27,6 +29,7 @@ public sealed partial class MainWindow
         if (ConsolePane.IsOpen || _launchLoadingScreenOpen)
             return;
         SetMainInteractive(false);
+        SetSettingsRailVisible(false, animate: false);
         ConsolePane.Open(ConsoleButton, _reduceMotion);
         SyncCornerRadiiAfterLayout(ConsolePane);
     }

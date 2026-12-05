@@ -122,15 +122,22 @@ public sealed partial class LaunchParamsFlyoutPane : UserControl
         SetBrushColor("FpControlAccentPressed", new SolidColorBrush(LauncherPalette.Mix(accentColor, elevated, 0.20)));
         SetBrushColor("FpControlOnAccent", accentText);
 
-        BackdropAcrylic.TintColor = backdropColor;
-        BackdropAcrylic.TintOpacity = highContrast ? 1 : isDark ? 0.56 : 0.44;
-        BackdropAcrylic.TintLuminosityOpacity = highContrast ? 1 : isDark ? 0.60 : 0.74;
-        BackdropAcrylic.FallbackColor = highContrast ? backdropColor : LauncherPalette.Mix(backdropColor, elevated, 0.34);
+        Color backdropTint = highContrast
+            ? backdropColor
+            : isDark
+                ? backdropColor
+                : LauncherPalette.Mix(elevated, backdropColor, 0.30);
+        BackdropAcrylic.TintColor = backdropTint;
+        BackdropAcrylic.TintOpacity = highContrast ? 1 : isDark ? 0.48 : 0.50;
+        BackdropAcrylic.TintLuminosityOpacity = highContrast ? 1 : isDark ? 0.62 : 0.82;
+        BackdropAcrylic.FallbackColor = highContrast
+            ? backdropColor
+            : LauncherPalette.WithAlpha(LauncherPalette.Mix(backdropTint, elevated, 0.18), isDark ? (byte)214 : (byte)222);
         Backdrop.Background = highContrast ? new SolidColorBrush(backdropColor) : BackdropAcrylic;
 
         PaneAcrylic.TintColor = elevated;
-        PaneAcrylic.TintOpacity = highContrast ? 1 : isDark ? 0.90 : 0.92;
-        PaneAcrylic.TintLuminosityOpacity = highContrast ? 1 : isDark ? 0.92 : 0.96;
+        PaneAcrylic.TintOpacity = highContrast ? 1 : isDark ? 0.88 : 0.88;
+        PaneAcrylic.TintLuminosityOpacity = highContrast ? 1 : isDark ? 0.90 : 0.95;
         PaneAcrylic.FallbackColor = elevated;
         PaneSurface.Background = highContrast ? (Brush)Resources["FpSurfaceBrush"] : PaneAcrylic;
         PaneSurface.BorderBrush = (Brush)Resources["FpLineBrush"];
@@ -311,10 +318,10 @@ public sealed partial class LaunchParamsFlyoutPane : UserControl
 
         PaneTranslation.X = PaneWidthValue;
         OverlayRoot.Opacity = 0;
-        Visibility = Visibility.Collapsed;
         _isOpen = false;
         _isClosing = false;
         _activeStoryboard = null;
+        Visibility = Visibility.Collapsed;
         Dismissed?.Invoke(this, EventArgs.Empty);
         _returnFocus?.Focus(FocusState.Programmatic);
     }

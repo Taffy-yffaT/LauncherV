@@ -8,6 +8,8 @@
     PreviewKeyDown="Pane_PreviewKeyDown" PreviewKeyUp="Pane_PreviewKeyUp" SizeChanged="Pane_SizeChanged">
     <UserControl.Resources>
         <SolidColorBrush x:Key="CategoryButtonBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="CategoryHoverBrush" Color="#24FF5C9D" />
+        <SolidColorBrush x:Key="CategoryPressedBrush" Color="#38FF5C9D" />
         <SolidColorBrush x:Key="SelectedCategoryBrush" Color="#1AFF7AA3" />
         <SolidColorBrush x:Key="CategoryTextBrush" Color="#FF96A1BE" />
         <SolidColorBrush x:Key="SelectedCategoryTextBrush" Color="#FFF3F5FB" />
@@ -25,18 +27,61 @@
         <SolidColorBrush x:Key="OnAccentSoftBrush" Color="#FFFF9EBC" />
         <SolidColorBrush x:Key="TransparentBrush" Color="Transparent" />
         <Style x:Key="CategoryButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="36" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinHeight" Value="30" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Padding" Value="11,0" />
             <Setter Property="Background" Value="{StaticResource CategoryButtonBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Foreground" Value="{StaticResource CategoryTextBrush}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="CornerRadius" Value="8" />
             <Setter Property="UseSystemFocusVisuals" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter x:Name="ContentPresenter"
+                                          Background="{TemplateBinding Background}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          BorderBrush="{TemplateBinding BorderBrush}"
+                                          BorderThickness="{TemplateBinding BorderThickness}"
+                                          CornerRadius="{TemplateBinding CornerRadius}"
+                                          Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <Storyboard>
+                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Background">
+                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource CategoryHoverBrush}" />
+                                            </ObjectAnimationUsingKeyFrames>
+                                        </Storyboard>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <Storyboard>
+                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Background">
+                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource CategoryPressedBrush}" />
+                                            </ObjectAnimationUsingKeyFrames>
+                                        </Storyboard>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0" />
+                                        </Storyboard>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                        </ContentPresenter>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="AppearanceComboBoxStyle" TargetType="ComboBox">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -47,10 +92,10 @@
         <Style x:Key="CategoryGroupStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="10" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
-            <Setter Property="Opacity" Value="0.7" />
+            <Setter Property="Foreground" Value="{StaticResource AccentStrongBrush}" />
+            <Setter Property="Opacity" Value="0.78" />
             <Setter Property="CharacterSpacing" Value="80" />
-            <Setter Property="Margin" Value="12,10,0,4" />
+            <Setter Property="Margin" Value="10,5,0,1" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
         <Style x:Key="AppearanceCardStyle" TargetType="Border">
@@ -644,17 +689,17 @@
                 <Border x:Name="NavigationSurface" Grid.RowSpan="2">
                     <Border.Background><AcrylicBrush x:Name="PaneAcrylic" TintColor="#FF16121A" TintOpacity="0.86" TintLuminosityOpacity="0.90" FallbackColor="#F216121A" /></Border.Background>
                 </Border>
-                <Grid x:Name="PaneHeader" Margin="18,18,16,10">
+                <Grid x:Name="PaneHeader" Margin="16,10,14,4">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Button x:Name="BackButton" Width="34" Height="34" Margin="0,0,12,0" Padding="0"
+                    <Button x:Name="BackButton" Width="34" Height="34" Margin="0,0,10,0" Padding="0"
                             Background="Transparent" BorderThickness="0" Foreground="{StaticResource MutedBrush}"
                             CornerRadius="17" UseSystemFocusVisuals="False"
                             AutomationProperties.Name="返回" AutomationProperties.AutomationId="SettingsBackButton"
                             Click="BackButton_Click">
                         <FontIcon Glyph="&#xE72B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" />
                     </Button>
-                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                        <TextBlock x:Name="PaneHeading" Text="设置" FontSize="24" FontWeight="Bold" Foreground="{StaticResource TitleBrush}" />
+                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                        <TextBlock x:Name="PaneHeading" Text="设置" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TitleBrush}" />
                         <Border x:Name="HeadingAccent" Height="3" Width="30" HorizontalAlignment="Left" Background="{StaticResource AccentBrush}" CornerRadius="2" />
                     </StackPanel>
                 </Grid>
@@ -662,8 +707,8 @@
                     <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                     <ScrollViewer Grid.Row="0" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto" IsTabStop="False">
-                        <StackPanel x:Name="CategoryList" Spacing="1" Margin="2,0,18,2" XYFocusKeyboardNavigation="Enabled">
-                            <TextBlock x:Name="CategoryGroupBasics" Style="{StaticResource CategoryGroupStyle}" Margin="8,0,0,0" />
+                        <StackPanel x:Name="CategoryList" Spacing="1" Margin="2,0,8,2" XYFocusKeyboardNavigation="Enabled">
+                            <TextBlock x:Name="CategoryGroupBasics" Style="{StaticResource CategoryGroupStyle}" Margin="10,0,0,1" />
                             <Button x:Name="GeneralButton" Tag="general" Click="CategoryButton_Click" AutomationProperties.Name="通用" AutomationProperties.AutomationId="SettingsGeneralButton" Style="{StaticResource CategoryButtonStyle}">
                                 <Grid ColumnSpacing="9">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

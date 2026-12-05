@@ -153,8 +153,8 @@
                         <ScrollViewer x:Name="OutputScroller" VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled"
                                       VerticalScrollMode="Auto" HorizontalScrollMode="Disabled"
-                                      Padding="14,10,10,12">
-                            <StackPanel x:Name="OutputPanel" Spacing="0">
+                                      Padding="14,12,12,12">
+                            <StackPanel x:Name="OutputPanel" Spacing="0" Margin="0,2,0,2">
                                 <TextBlock x:Name="PreviousHeader" Style="{StaticResource ConsoleSectionHeaderStyle}"
                                            Visibility="Collapsed"
                                            AutomationProperties.AutomationId="ConsolePreviousSessionHeader" />

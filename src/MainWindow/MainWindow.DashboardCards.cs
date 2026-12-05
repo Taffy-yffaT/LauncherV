@@ -47,7 +47,8 @@ public sealed partial class MainWindow
         var accentBrush = new SolidColorBrush(accent);
         var accentSoftBrush = new SolidColorBrush(accentSoft);
         RepositoryPicker.ApplyPalette(surface, line, text, muted, accentBrush, accentSoftBrush);
-        RepositoryPickerPanel.ApplyPalette(surface, line, text, muted, accentBrush, accentSoftBrush);
+        RepositoryPickerPanel.ApplyPalette(surface, line, text, muted, accentBrush, accentSoftBrush,
+            new SolidColorBrush(palette.Background), palette.IsDark, highContrast);
     }
 
     internal void ApplyDashboardCardsPalette(Brush surface, Brush line, Brush text, Brush muted,        Brush accent, Brush accentSoft)
@@ -67,7 +68,15 @@ public sealed partial class MainWindow
     {
         var accent = highContrast ? palette.Text : palette.AccentStrong;
         var accentSoft = highContrast ? palette.Surface : palette.AccentSoft;
-        ApplyDashboardCardsPalette(new SolidColorBrush(palette.Surface), new SolidColorBrush(palette.Line),
+        bool glassCards = !highContrast && _backdropController is not null
+            && _appearance.MotionEffects == AppearanceMotionEffects.Full;
+        var surfaceColor = glassCards
+            ? LauncherPalette.WithAlpha(palette.Surface, palette.IsDark ? (byte)204 : (byte)222)
+            : palette.Surface;
+        var lineColor = glassCards
+            ? LauncherPalette.WithAlpha(palette.Line, palette.IsDark ? (byte)196 : (byte)224)
+            : palette.Line;
+        ApplyDashboardCardsPalette(new SolidColorBrush(surfaceColor), new SolidColorBrush(lineColor),
             new SolidColorBrush(palette.Text), new SolidColorBrush(palette.Muted), new SolidColorBrush(accent),
             new SolidColorBrush(accentSoft));
     }
@@ -115,13 +124,7 @@ public sealed partial class MainWindow
     private void DashboardCardsViewport_SizeChanged(object sender, SizeChangedEventArgs args) =>
         LayoutDashboardCards();
 
-    private void ApplyDashboardCardsPaletteFromRoot() => ApplyDashboardCardsPalette(
-        (Brush)Root.Resources["SurfaceBrush"],
-        (Brush)Root.Resources["LineBrush"],
-        (Brush)Root.Resources["TextBrush"],
-        (Brush)Root.Resources["MutedBrush"],
-        (Brush)Root.Resources["GreetingAccentBrush"],
-        (Brush)Root.Resources["BadgeBrush"]);
+    private void ApplyDashboardCardsPaletteFromRoot() => ApplyDashboardCardsPalette(_palette, _highContrast);
 
     private void ApplyDashboardCardPalette(LauncherDashboardCard card)
     {
