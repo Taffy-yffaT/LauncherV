@@ -5,8 +5,10 @@
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
-    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
-    <SelfContained>false</SelfContained>
+    <WindowsAppSDKSelfContained Condition="'$(LauncherSelfContained)' == 'true'">true</WindowsAppSDKSelfContained>
+    <WindowsAppSDKSelfContained Condition="'$(LauncherSelfContained)' != 'true'">false</WindowsAppSDKSelfContained>
+    <SelfContained Condition="'$(LauncherSelfContained)' == 'true'">true</SelfContained>
+    <SelfContained Condition="'$(LauncherSelfContained)' != 'true'">false</SelfContained>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

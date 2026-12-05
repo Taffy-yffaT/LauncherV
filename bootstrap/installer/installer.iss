@@ -1,9 +1,9 @@
 ; Launcher VI 安装器（Inno Setup 6）
 ; 构造：ISCC.exe /DAppFiles=<发布目录> /DOutputDir=<输出目录> /DAppVersion=<版本> /DPrereqExe=<运行时助手> installer.iss
 ;
-; 职责边界：安装器只管「选目录 + 装文件 + 快捷方式 + 卸载项」；
-; 运行时依赖（.NET 8 桌面运行时 / Windows App Runtime 1.8）由 [Run] 里的
-; LauncherVI.Prereq.exe 补齐：缺什么下载什么，都齐了立刻退出。
+; 职责边界：安装器只管「选目录 + 装文件 + 快捷方式 + 卸载项」。
+; 主程序使用自包含 .NET 与 Windows App SDK，不依赖目标电脑预装 Windows App Runtime。
+; LauncherVI.Prereq.exe 只补齐仍需系统安装的 .NET / VC++ 组件。
 
 #ifndef AppVersion
   #define AppVersion "0.1.0-alpha.1"
@@ -142,14 +142,10 @@ begin
 
   if not WizardSilent then
     if MsgBox('运行环境未补齐。请手动安装缺少的组件，再从开始菜单启动 Launcher VI。' + #13#10#13#10 +
-           'Windows App Runtime 1.8 (x64)' + #13#10 +
-           'https://aka.ms/windowsappsdk/1.8/1.8.260710003/windowsappruntimeinstall-x64.exe' + #13#10#13#10 +
-           '.NET 8 桌面运行时 (x64)' + #13#10 +
-           'https://dotnet.microsoft.com/download/dotnet/8.0' + #13#10#13#10 +
            'Visual C++ 运行库 (x64)' + #13#10 +
            'https://aka.ms/vs/17/release/vc_redist.x64.exe' + #13#10#13#10 +
            '诊断日志：' + logPath + #13#10#13#10 +
-           '现在打开微软 Windows App SDK 下载页面吗？', mbError, MB_YESNO) = IDYES then
-      ShellExec('open', 'https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads-archive',
+           '现在打开 Visual C++ 运行库下载页面吗？', mbError, MB_YESNO) = IDYES then
+      ShellExec('open', 'https://aka.ms/vs/17/release/vc_redist.x64.exe',
                 '', '', SW_SHOWNORMAL, ewNoWait, resultCode);
 end;
