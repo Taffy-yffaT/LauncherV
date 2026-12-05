@@ -6,7 +6,8 @@
     <UseWinUI>true</UseWinUI>
     <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;themepack/**;InfoHost/**;Updates/**;tests/**;bootstrap/**;LauncherVI.PluginApi/**;plugins/**</DefaultItemExcludes>
     <WindowsPackageType>None</WindowsPackageType>
-    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <WindowsAppSDKSelfContained Condition="'$(LauncherSelfContained)' == 'true'">true</WindowsAppSDKSelfContained>
+    <WindowsAppSDKSelfContained Condition="'$(LauncherSelfContained)' != 'true'">false</WindowsAppSDKSelfContained>
     <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
     <WindowsAppSdkIncludeVersionInfo>true</WindowsAppSdkIncludeVersionInfo>
     <!-- 自己写 Main：缺 Windows App Runtime 时要先弹窗引导，而不是让 XAML 初始化直接崩。 -->
@@ -79,7 +80,7 @@
     <ProjectReference Include="plugins/com.launcher.danmaku/src/LauncherV.Danmaku.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer" Version="0.8.0" PrivateAssets="all" />
-    <ProjectReference Include="InfoHost/LauncherVI.InfoHost.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="InfoHost/LauncherVI.InfoHost.csproj" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="PublishDir;RuntimeIdentifier;SelfContained;Platform" />
     <ProjectReference Include="Updates/LauncherVI.Updates.csproj" />
     <ProjectReference Include="Updates/UpdateHelper/UpdateHelper.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>

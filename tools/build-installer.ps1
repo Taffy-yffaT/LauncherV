@@ -1,4 +1,4 @@
-﻿# 一条命令产出 alpha 安装包：发布应用 → 构建运行时助手 → Inno 编译 → 打更新包 → 生成签名清单。
+# 一条命令产出 alpha 安装包：发布应用 → 构建运行时助手 → Inno 编译 → 打更新包 → 生成签名清单。
 # 用法：pwsh -NoProfile -File tools\build-installer.ps1 [-Version 0.2.0.2]
 param(
     [string]$Version = '',
@@ -9,22 +9,28 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root 'LauncherVI.csproj'
-$projectXml = [xml](Get-Content -Raw -LiteralPath $project)
+$projectXml = [xml](Get-Content -Raw -Encoding UTF8 -LiteralPath $project)
 $fileVersion = [string]($projectXml.SelectSingleNode('/Project/PropertyGroup/FileVersion').'#text')
 if (-not $Version) { $Version = $fileVersion }
 if ($Version -cne $fileVersion -or $Version -cnotmatch '\A(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){3}\z') {
     throw "更新包必须用项目的四段 FileVersion：$fileVersion。发布标签请传给 sync-gtahub.ps1 的 -Label。"
 }
 $publish = Join-Path (Split-Path $root -Parent) '.preview\publish'
-$appDir = Join-Path $publish 'alpha1'
+$appDir = Join-Path $publish 'alpha1-self-contained'
 $prereqDir = Join-Path $publish 'prereq'
 $setupDir = Join-Path $publish 'setup'
 $feedDir = Join-Path $publish 'feed'
-$dotnet = if ($env:DOTNET_ROOT) { Join-Path $env:DOTNET_ROOT 'dotnet.exe' } else { 'dotnet' }
+$dotnet = if ($env:LAUNCHER_DOTNET) { $env:LAUNCHER_DOTNET } elseif ($env:DOTNET_ROOT) { Join-Path $env:DOTNET_ROOT 'dotnet.exe' } elseif (Test-Path (Join-Path $env:LOCALAPPDATA 'LauncherVI-dotnet8\dotnet.exe')) { Join-Path $env:LOCALAPPDATA 'LauncherVI-dotnet8\dotnet.exe' } else { 'dotnet' }
 
-Write-Host "== 1/5 发布应用（框架依赖）"
+Write-Host "== 1/5 发布应用（自包含 Windows App SDK + .NET）"
 if (Test-Path $appDir) { Remove-Item $appDir -Recurse -Force }
-& $dotnet publish $project -c Release -r win-x64 -o $appDir `
+& $dotnet publish $project -c Release -r win-x64 --self-contained true `
+    -p:Platform=x64 `
+    -p:WindowsAppSDKSelfContained=true `
+    -p:LauncherSelfContained=true `
+    -p:LauncherSkipNativeBootstrap=true `
+    -p:PublishSingleFile=false `
+    -o $appDir `
     "-p:UpdateTrustConfigurationFile=$((Resolve-Path (Join-Path $root $TrustFile)).Path)" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "启动器构建失败（退出码 $LASTEXITCODE）" }
 $builtVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $appDir 'LauncherVI.exe')).FileVersion
@@ -67,7 +73,7 @@ $payloadBytes = [Text.Encoding]::UTF8.GetBytes($payload)
 $keyPath = Join-Path (Split-Path $root -Parent) '.server-access\launcher-update-alpha.private.pem'
 if (-not (Test-Path $keyPath)) { throw "缺少更新签名私钥：$keyPath" }
 $rsa = [System.Security.Cryptography.RSA]::Create()
-$rsa.ImportFromPem((Get-Content $keyPath -Raw))
+$rsa.ImportFromPem((Get-Content -Raw -Encoding UTF8 $keyPath))
 $signature = $rsa.SignData($payloadBytes, [System.Security.Cryptography.HashAlgorithmName]::SHA256,
     [System.Security.Cryptography.RSASignaturePadding]::Pss)
 $rsa.Dispose()
