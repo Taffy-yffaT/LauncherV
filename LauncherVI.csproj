@@ -24,14 +24,14 @@
     <AssemblyName>LauncherVI</AssemblyName>
     <RootNamespace>LauncherVI</RootNamespace>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
-    <Version>0.2.0-alpha.2</Version>
+    <Version>0.2.1-rc.1</Version>
     <!--
       版本号规则见 agent.md：标签 0.2.0-alpha.1 ⇔ 四段 0.2.0.1，第四段就是预发布序号本身。
       清单里的 version 必须与 FileVersion 一致 —— 更新助手装完要拿它校验新 exe。
     -->
-    <AssemblyVersion>0.2.0.2</AssemblyVersion>
-    <FileVersion>0.2.0.2</FileVersion>
-    <InformationalVersion>0.2.0-alpha.2</InformationalVersion>
+    <AssemblyVersion>0.2.1.1</AssemblyVersion>
+    <FileVersion>0.2.1.1</FileVersion>
+    <InformationalVersion>0.2.1-rc.1</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
