@@ -365,13 +365,13 @@ internal static class DanmakuChip
     }
 
     /// <summary>
-    /// 「匿名」判定：没有昵称、也没有任何身份标记。站点是服务端给 <c>anonymous:true</c> 才整行不建
-    /// （<c>assets/danmaku-renderer.js:128</c>）；我们没解析这个字段（<c>DanmakuStream</c> 不在本次改动范围），
-    /// 只能退化成「没名没分 = 匿名」—— 这条差异写在交付报告里。
+    /// 「匿名」判定：站点给 <c>anonymous:true</c>（已解析成 <see cref="DanmakuMessage.Anonymous"/>）时整行不建
+    /// （<c>assets/danmaku-renderer.js:128</c>）；没有这个字段时退化成「没名没分 = 匿名」。
     /// </summary>
     private static bool IsAnonymous(DanmakuMessage message) =>
-        message.Nickname.Length == 0 && !message.Member && !message.Admin &&
-        message.Staff.Length == 0 && !message.Sponsor && !message.IsAi && !message.IsModeration;
+        message.Anonymous ||
+        (message.Nickname.Length == 0 && !message.Member && !message.Admin &&
+         message.Staff.Length == 0 && !message.Sponsor && !message.IsAi && !message.IsModeration);
 
     /// <summary>把一条芯片的行拼起来（飞行与历史两处共用，只有卡片外观与引用位置不同）。</summary>
     private static ChipVisual Compose(Grid rows, DanmakuMessage message, DanmakuPalette palette, ChipStyle style,
@@ -522,7 +522,7 @@ internal static class DanmakuChip
             content.Children.Add(name);
             items++;
 
-            // 徽章：AI 只有一个「AI 纪委」；其余按 staff → sponsor 的顺序（assets/danmaku-renderer.js:151-161）。
+            // 徽章：AI 只有「AI 纪委」；其余只看站点下发的装备标签（DanmakuMessage.VisibleRankTags）。
             if (style.ShowBadges)
             {
                 foreach (BadgeSpec spec in ResolveBadges(message))
@@ -665,12 +665,18 @@ internal static class DanmakuChip
     }
 
     /// <summary>
-    /// 这条弹幕该挂哪些徽章。站点顺序规则是 <c>visibleRankTags</c>（<c>assets/danmaku-renderer.js:111-116</c>）：
-    /// AI 只有「AI 纪委」；否则 <c>[staff, sponsor]</c>，即 staff 在前、共创在后。
+    /// 这条弹幕该挂哪些徽章。<b>不再推断</b>：站点下发的 <c>rankTags</c> / <c>rankTag</c> 就是
+    /// 「这个账号此刻装备的那几个」，站点渲染器也只是原样把它们画出来
+    /// （<c>assets/danmaku-renderer.js:111-116</c> 的 <c>visibleRankTags</c>）。
     ///
-    /// <para>两个受数据限制的：星探 / 罪都在站点由服务端下发的 <c>rankTags</c> 决定，我们没解析这个字段
-    /// （<c>DanmakuStream</c> 不在本次改动范围）。这里用「这条弹幕自己的装饰色」当桥：
-    /// <c>star-scout</c> 色 → 星探，<c>vice-city-pink</c> 色 → 罪都（色与徽章是同一件装扮）。</para>
+    /// <para>规则全在 <see cref="DanmakuMessage.VisibleRankTags"/> 里（纯字符串逻辑、有注释对行号），
+    /// 这里只做「键 → 渐变样式」的映射；认不出的键跳过。AI 单独一条：站点给它「AI 纪委」并且
+    /// 不再画别的徽章（<c>assets/danmaku-renderer.js:151-157</c>）。</para>
+    ///
+    /// <para>以前这里靠 <see cref="DanmakuMessage.Staff"/> + <see cref="DanmakuMessage.Sponsor"/> ＋
+    /// 「装饰色像星探/罪都」三路猜，结果是把能挂的都挂上（最多三个），而站点只挂装备的那一个。
+    /// 装饰色那条推断分支（<c>star-scout</c> 色 → 星探、<c>vice-city-pink</c> 色 → 罪都）已经删除：
+    /// 颜色与徽章是两件事，色对不上徽章就错。</para>
     /// </summary>
     private static IEnumerable<BadgeSpec> ResolveBadges(DanmakuMessage message)
     {
@@ -680,32 +686,11 @@ internal static class DanmakuChip
             yield break;
         }
 
-        string staff = message.Staff.Trim().ToLowerInvariant();
-        if (staff.Length > 0)
+        foreach (string key in message.VisibleRankTags)
         {
-            string key = staff switch
-            {
-                "owner" => "owner",
-                "admin" => "admin",
-                "moderator" => "moderator",
-                _ => message.Admin ? "admin" : string.Empty,
-            };
-            if (key.Length > 0 && Find(key) is { } spec)
+            if (Find(key) is { } spec)
                 yield return spec;
         }
-        else if (message.Admin && Find("admin") is { } admin)
-        {
-            yield return admin;
-        }
-
-        string color = message.Color.Trim().ToLowerInvariant();
-        if (string.Equals(color, "star-scout", StringComparison.Ordinal) && Find("star-scout") is { } scout)
-            yield return scout;
-        else if (string.Equals(color, "vice-city-pink", StringComparison.Ordinal) && Find("vice-city") is { } vice)
-            yield return vice;
-
-        if (message.Sponsor && Find("sponsor") is { } sponsor)
-            yield return sponsor;
     }
 
     private static BadgeSpec? Find(string key)

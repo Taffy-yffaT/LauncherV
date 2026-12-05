@@ -409,6 +409,7 @@ internal sealed class DanmakuStream : IDisposable
 /// <item><see cref="Kind"/>：空 = 普通弹幕，<c>ai</c> = 哦鲸鲸的回复，<c>moderation</c> = 管理公告；</item>
 /// <item><see cref="ReplyTo"/>：这条回复的是哪条（AI 回复靠它挂到你的问题上）；</item>
 /// <item><see cref="Admin"/> / <see cref="Staff"/> / <see cref="Member"/> / <see cref="Sponsor"/>：身份标记；</item>
+/// <item><see cref="RankTag"/> / <see cref="RankTags"/>：<b>装备的身份标签</b>（见 <see cref="VisibleRankTags"/>）；</item>
 /// <item><see cref="Uid"/>：站点账号 id（哦鲸鲸固定 0，游客没有这个字段）；</item>
 /// <item><see cref="Mentions"/> / <see cref="Likes"/> / <see cref="CreatedAt"/>：@ 关系、赞数、时间戳。</item>
 /// </list>
@@ -448,6 +449,85 @@ internal sealed record DanmakuMessage(
     internal bool Member { get; init; }
 
     internal bool Sponsor { get; init; }
+
+    /// <summary>站点给了 <c>anonymous:true</c>（匿名镜像消息）：头行整个不建，也不挂徽章。</summary>
+    internal bool Anonymous { get; init; }
+
+    /// <summary>
+    /// 站点 <c>RANK_NAMES</c> 的六个徽章键（<c>assets/danmaku-renderer.js:48-56</c>），顺序即站点顺序。
+    /// </summary>
+    internal static readonly string[] RankTagKeys = ["owner", "admin", "moderator", "sponsor", "star-scout", "vice-city"];
+
+    /// <summary>站点「这次不挂徽章」的哨兵值（<c>assets/danmaku-renderer.js:113</c>）。</summary>
+    internal const string RankTagNone = "none";
+
+    /// <summary>
+    /// 这条弹幕<b>装备的那一个</b>身份标签（站点旧字段 <c>rankTag</c>）：六个徽章键之一，
+    /// <see cref="RankTagNone"/> 表示「明确不挂」，空串表示站点没给这个字段（自动模式）。
+    /// 站点只在 <c>member === true</c>、非匿名、非公告时下发（<c>assets/danmaku-renderer.js:96</c>）。
+    /// </summary>
+    internal string RankTag { get; init; } = string.Empty;
+
+    /// <summary>
+    /// 这条弹幕<b>装备的身份标签列表</b>（站点 <c>rankTags</c>，顺序就是显示顺序）：
+    /// <c>null</c> = 站点没给这个字段（自动模式 → 退回 staff + sponsor）；
+    /// 空列表 = 明确一个都不挂。站点 <c>member === true</c> 且非匿名、非公告时才认这个字段
+    /// （<c>assets/danmaku-renderer.js:78-81</c>）。这<b>不是</b>"账号拥有的全部"：
+    /// 站点把发送方选中的那几个原样回填到消息里（<c>api/_danmaku.js:889-923</c> 校验过授权）。
+    /// </summary>
+    internal IReadOnlyList<string>? RankTags { get; init; }
+
+    /// <summary>
+    /// 这条弹幕该挂哪些徽章，逐条对照站点 <c>visibleRankTags</c>（<c>assets/danmaku-renderer.js:111-116</c>）：
+    /// <list type="number">
+    /// <item>有 <c>rankTags</c> 数组 → <b>原样用它</b>（顺序也不动，站点就是这样画的）；</item>
+    /// <item>否则 <c>rankTag === 'none'</c> → 空（明确不挂）；</item>
+    /// <item>否则 <c>rankTag</c> 有值 → 就那一个；</item>
+    /// <item>两个字段都没有 → <c>[staff, sponsor]</c>，staff 在前、共创在后（站点自己的自动档）。</item>
+    /// </list>
+    /// <para>AI 不在这里：站点是 <c>appendIdentity</c> 直接给「AI 纪委」并 return
+    /// （<c>assets/danmaku-renderer.js:151-157</c>），由调用方先判 <see cref="IsAi"/>。</para>
+    /// </summary>
+    internal IReadOnlyList<string> VisibleRankTags
+    {
+        get
+        {
+            if (RankTags is { } tags)
+                return tags;
+            if (string.Equals(RankTag, RankTagNone, StringComparison.Ordinal))
+                return [];
+            if (RankTag.Length > 0)
+                return [RankTag];
+
+            // 站点 parseItem 的第 71 行：staff 只认 owner / admin / moderator，认不出但 admin 为真时算 admin。
+            string staff = StaffKey;
+            return (staff.Length, Sponsor) switch
+            {
+                (0, false) => [],
+                (0, true) => ["sponsor"],
+                (_, false) => [staff],
+                (_, true) => [staff, "sponsor"],
+            };
+        }
+    }
+
+    /// <summary>
+    /// 站点认的 staff 键（<c>assets/danmaku-renderer.js:70-71</c>）：公告与 AI 一律<b>不算</b> staff
+    /// （站点那两个分支是 <c>!isModeration &amp;&amp; !ai &amp;&amp; …</c>），
+    /// 值不认识但 <see cref="Admin"/> 为真时算 <c>admin</c>，否则空。
+    /// </summary>
+    internal string StaffKey
+    {
+        get
+        {
+            if (IsModeration || IsAi)
+                return string.Empty;
+            string staff = Staff.Trim().ToLowerInvariant();
+            if (staff is "owner" or "admin" or "moderator")
+                return staff;
+            return Admin ? "admin" : string.Empty;
+        }
+    }
 
     /// <summary>服务器给的赞数；没有这个字段就是 0。</summary>
     internal int Likes { get; init; }
@@ -515,6 +595,27 @@ internal sealed record DanmakuMessage(
             if (staff.Length == 0 && ReadFlag(root, "staff"))
                 staff = "staff";
             bool sponsor = ReadFlag(root, "sponsor");
+            bool anonymous = ReadFlag(root, "anonymous");
+
+            // 身份标签：站点只认 member、非匿名、非公告这三条同时成立时的 rankTag / rankTags
+            // （assets/danmaku-renderer.js:96-97 的 gate ＋ api/_danmaku-history.js:39-45 的校验）。
+            // 两个字段同时出现算无效（站点的 hasMixedRankTags），整对当没给 → 退回自动档。
+            // 这里只"认得出来就留"：值不合法就是"站点没给"，绝不因此丢消息。
+            string rankTag = string.Empty;
+            IReadOnlyList<string>? rankTags = null;
+            bool hasRankTag = root.TryGetProperty("rankTag", out JsonElement rankTagValue);
+            bool hasRankTags = root.TryGetProperty("rankTags", out JsonElement rankTagsValue);
+            if (member && !anonymous && kind.Length == 0 && !(hasRankTag && hasRankTags))
+            {
+                if (hasRankTags)
+                    rankTags = ReadRankTagList(rankTagsValue);
+                else if (hasRankTag && rankTagValue.ValueKind == JsonValueKind.String)
+                {
+                    string value = rankTagValue.GetString() ?? string.Empty;
+                    if (IsKnownRankTag(value) || string.Equals(value, RankTagNone, StringComparison.Ordinal))
+                        rankTag = value;
+                }
+            }
 
             // AI 回复和系统公告不是"游客"：把游客显示关掉时，它们不该跟着消失。
             bool guest = !member && !admin && staff.Length == 0 && !sponsor && kind.Length == 0;
@@ -528,6 +629,9 @@ internal sealed record DanmakuMessage(
                 Staff = staff,
                 Member = member,
                 Sponsor = sponsor,
+                Anonymous = anonymous,
+                RankTag = rankTag,
+                RankTags = rankTags,
                 Likes = ReadInt(root, "likes", 0),
                 Mentions = ReadMentions(root),
                 CreatedAt = ReadString(root, "createdAt"),
@@ -582,6 +686,41 @@ internal sealed record DanmakuMessage(
                 break;
         }
         return uids;
+    }
+
+    /// <summary>
+    /// <c>rankTags</c>：必须是数组、不重复、每一项都在 <see cref="RankTagKeys"/> 里、最多六项
+    /// （站点 <c>hasValidRankTags</c>，<c>api/_danmaku-history.js:39-42</c>）。
+    /// 空数组是合法的「一个都不挂」；不合法就返回 <c>null</c>，等同于站点没给这个字段。
+    /// </summary>
+    private static IReadOnlyList<string>? ReadRankTagList(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var keys = new List<string>(RankTagKeys.Length);
+        foreach (JsonElement entry in value.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.String)
+                return null;
+            string key = entry.GetString() ?? string.Empty;
+            if (!IsKnownRankTag(key) || keys.Contains(key, StringComparer.Ordinal))
+                return null;
+            keys.Add(key);
+            if (keys.Count > RankTagKeys.Length)
+                return null;
+        }
+        return keys;
+    }
+
+    private static bool IsKnownRankTag(string value)
+    {
+        foreach (string key in RankTagKeys)
+        {
+            if (string.Equals(key, value, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
     }
 
     private static bool ReadFlag(JsonElement root, string name)
