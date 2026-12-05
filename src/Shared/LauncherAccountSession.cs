@@ -7,8 +7,16 @@ using LauncherVI.Engine;
 
 namespace LauncherVI;
 
-/// <summary>落盘的登录状态：令牌可能为空（旧部署只回资料），资料本身也要留着。/// </summary>
-internal sealed record LauncherStoredSession(string? Token, LauncherAccount Profile);
+/// <summary>
+/// 落盘的登录状态：令牌可能为空（旧部署只回资料），资料本身也要留着。
+/// <para>
+/// <see cref="ExpiresAt"/> 是令牌的到期时刻（UTC）。有站点下发的 <c>expiresIn</c> 时按它算，
+/// 拿不到就按"登录时刻 + 12 小时"估算（站点 <c>_launcher-auth.js</c> 里
+/// <c>LAUNCHER_TOKEN_TTL_MS = 12 * 60 * 60_000</c>）。旧版会话文件没有这一项，
+/// 反序列化后是 <c>null</c>，调用方按"未知有效期"处理。
+/// </para>
+/// </summary>
+internal sealed record LauncherStoredSession(string? Token, LauncherAccount Profile, DateTimeOffset? ExpiresAt = null);
 
 /// <summary>
 /// 登录状态的本地保存。
@@ -16,6 +24,10 @@ internal sealed record LauncherStoredSession(string? Token, LauncherAccount Prof
 /// 以前账号只活在一个静态字段里，关掉启动器就没了；关闭时还会主动 revoke，
 /// 所以每次重启（含每次构建后重启）都会退回游客。这里把令牌与账号资料用
 /// DPAPI（当前用户）加密后落盘，下次启动直接续用；只有显式「退出登录」才删。
+/// </para>
+/// <para>
+/// 令牌失效或被站点撤掉时只清令牌、**不清资料**：昵称 / 头像 / 徽章留着，
+/// 账号页可以说明"需要重新登录"，而不是让用户连自己上次登的是谁都看不到。
 /// </para>
 /// </summary>
 internal static class LauncherAccountSession
@@ -46,12 +58,13 @@ internal static class LauncherAccountSession
         }
     }
 
-    internal static void Save(string? token, LauncherAccount profile)
+    internal static void Save(string? token, LauncherAccount profile, DateTimeOffset? expiresAt = null)
     {
         try
         {
             Directory.CreateDirectory(LauncherPaths.DataDir);
-            byte[] plain = JsonSerializer.SerializeToUtf8Bytes(new LauncherStoredSession(token, profile), LauncherData.Json);
+            byte[] plain = JsonSerializer.SerializeToUtf8Bytes(new LauncherStoredSession(token, profile, expiresAt),
+                LauncherData.Json);
             byte[] prot = Protect(plain);
             string temporary = FilePath + ".tmp";
             File.WriteAllBytes(temporary, prot);

@@ -308,6 +308,8 @@
                                         <TextBlock x:Name="AccountNicknameText" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource TitleBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                                         <TextBlock x:Name="AccountWaitingText" FontSize="14" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                                         <TextBlock x:Name="AccountStatusText" FontSize="13" Foreground="{StaticResource AccentStrongBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                                        <TextBlock x:Name="AccountExpiresText" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Visibility="Collapsed"
+                                                   AutomationProperties.AutomationId="AccountExpiresText" />
                                         <TextBlock x:Name="AuthorizationPageHint" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                                     </StackPanel>
                                 </Grid>

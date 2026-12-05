@@ -196,7 +196,7 @@ public sealed partial class MainWindow
 
         PreferencesPane.SetAccountDanmakuStyle(_account?.DanmakuStyle);
         PreferencesPane.SetAccountDetails(nickname, _account?.Username, _account?.Uid.ToString(CultureInfo.InvariantCulture),
-            _accountAvatar, _signIn is not null, LauncherAccountClient.CanEditPreferences, _accountStatus);
+            _accountAvatar, _signIn is not null, LauncherAccountClient.CanEditPreferences, _accountStatus, AccountExpiryText());
         RequestAccountAvatarResample();
 
         // 账号这一份状态也要到插件那里：登录完成、退出登录、换账号都在这里汇合，
@@ -319,21 +319,104 @@ public sealed partial class MainWindow
         UpdateAccountDisplay();
     }
 
-    /// <summary>启动时续用上次的登录（本地会话解不开或没存过就当游客）。</summary>
+    /// <summary>
+    /// 启动时续用上次的登录（本地会话解不开或没存过就当游客）。
+    /// <para>
+    /// 令牌可能已经过期（站点 12 小时有效），也可能压根没有（旧部署只回资料）。两种情况都先
+    /// 走一次**静默续期**：后台请求，不弹网页、不弹提示。续不上就回到未登录，但资料留在会话
+    /// 文件里，账号页只多一句"需要重新登录"。
+    /// </para>
+    /// </summary>
     private async Task RestoreAccountAsync()
     {
         if (_closed || _account is not null)
             return;
-        if (LauncherAccountClient.RestoreStoredSession() is not { } account)
+        if (LauncherAccountClient.LoadStoredSession() is not { } stored)
             return;
+
+        var profile = stored.Profile;
+        LauncherAccountClient.ResumeStoredToken(stored);
+        bool signedIn = LauncherAccountClient.CanEditPreferences;
+        if (!signedIn || LauncherAccountClient.TokenNeedsRenewal)
+            signedIn = await TrySilentRenewAsync(profile).ConfigureAwait(true);
+        if (!signedIn)
+        {
+            // 会话里本来就没令牌的话不必重写文件；有令牌但续不上才写一次（只清令牌，资料留下）。
+            LauncherAccountClient.ForgetToken(profile, !string.IsNullOrWhiteSpace(stored.Token));
+            _accountStatus = "accountNeedsSignIn";
+            UpdateAccountDisplay();
+            return;
+        }
+
         try
         {
-            await ApplyAccountAsync(account, _lifetime.Token);
+            await ApplyAccountAsync(profile, _lifetime.Token);
+            if (LauncherAccountClient.TokenExpiresAt is { } expiresAt)
+                LauncherLog.Write("account", $"账号已恢复，令牌有效期至 {expiresAt.ToLocalTime():yyyy-MM-dd HH:mm}");
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or InvalidOperationException
                                           or ArgumentException or System.ComponentModel.Win32Exception)
         {
             LauncherLog.Write("account", $"续用登录状态失败：{error.Message}");
         }
+    }
+
+    /// <summary>
+    /// 后台静默续期：成功就一声不响地换上新令牌（顺带让插件收到 <c>Changed</c>），
+    /// 失败就回落到未登录。任何异常都不向外抛 —— 续期失败不该把界面弄崩。
+    /// </summary>
+    private async Task<bool> TrySilentRenewAsync(LauncherAccount profile)
+    {
+        if (_closed || !LauncherAccountClient.CanEditPreferences)
+            return false;
+        try
+        {
+            return await LauncherAccountClient.RenewAsync(profile, _lifetime.Token).ConfigureAwait(true);
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException
+                                          or InvalidDataException or OperationCanceledException
+                                          or System.Net.Sockets.SocketException)
+        {
+            LauncherLog.Write("account", $"静默续期失败：{error.GetType().Name} — {error.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>定时器里的静默续期：令牌快过期就换新的；换不上就悄悄退回未登录。</summary>
+    private async void AccountRenewalTick()
+    {
+        if (_closed || _account is not { } account || !LauncherAccountClient.TokenNeedsRenewal)
+            return;
+        if (!LauncherAccountClient.CanEditPreferences)
+            return;
+        if (await TrySilentRenewAsync(account))
+        {
+            // 令牌变了：插件那边靠这次刷新拿到新身份（PluginAccountService.Publish 会比对签名）。
+            UpdateAccountDisplay();
+            return;
+        }
+        if (_closed || !LauncherAccountClient.CanEditPreferences)
+        {
+            // 续不上就静静退回未登录：令牌从内存和会话文件里都清掉，资料留着。
+            LauncherAccountClient.ForgetToken(account);
+            _account = null;
+            _accountStatus = "accountNeedsSignIn";
+            if (!_closed)
+            {
+                ApplyAppearance();
+                UpdateAccountDisplay();
+            }
+        }
+    }
+
+    /// <summary>账号页上那句"已登录，有效期至 …"；没有令牌或有效期未知时不显示。</summary>
+    private string? AccountExpiryText()
+    {
+        if (_account is null || !LauncherAccountClient.CanEditPreferences)
+            return null;
+        if (LauncherAccountClient.TokenExpiresAt is not { } expiresAt)
+            return null;
+        string local = expiresAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture);
+        return string.Format(CultureInfo.CurrentCulture, _text.Get("accountExpiresAt"), local);
     }
 }

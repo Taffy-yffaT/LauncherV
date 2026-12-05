@@ -27,6 +27,8 @@ public sealed partial class MainWindow : Window
     private readonly LauncherText _text = new(CultureInfo.CurrentUICulture, LauncherRuntime.Settings.Ui.Language);
     private readonly CancellationTokenSource _lifetime = new();
     private readonly DispatcherQueueTimer _greetingTimer;
+    // 令牌到期前静默续期：五分钟看一次剩余时间，剩下不到一小时就在后台换新的。
+    private readonly DispatcherQueueTimer _accountTimer;
     private LauncherConfiguration _configuration = LauncherConfiguration.BuiltIn();
     private LauncherAccount? _account;
     private ImageSource? _accountAvatar;
@@ -123,6 +125,10 @@ public sealed partial class MainWindow : Window
             UpdateGreeting();
             _ = RefreshGreetingPresenceAsync();
         };
+        _accountTimer = DispatcherQueue.CreateTimer();
+        _accountTimer.Interval = TimeSpan.FromMinutes(5);
+        _accountTimer.Tick += (_, _) => AccountRenewalTick();
+        _accountTimer.Start();
         Closed += (_, _) =>
         {
             _closed = true;
@@ -143,6 +149,7 @@ public sealed partial class MainWindow : Window
             DisposeIconPrefetch();
             _infoWindowClient.Dispose();
             _greetingTimer.Stop();
+            _accountTimer.Stop();
             _lifetime.Cancel();
             _lifetime.Dispose();
         };

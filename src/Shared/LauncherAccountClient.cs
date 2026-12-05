@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using LauncherVI.Engine;
 
 namespace LauncherVI;
 
@@ -75,10 +76,35 @@ internal static class LauncherAccountClient
 {
     private const string CallbackPath = "/launcher/callback";
     private const int MaxRequestBytes = 8192;
+    // 站点 `_launcher-auth.js` 的 LAUNCHER_TOKEN_TTL_MS：令牌 12 小时有效。
+    // 响应里的 expiresIn 才是权威值；老部署（只回 profile）连令牌都没有，更不会给这个字段，
+    // 那种情况下发的令牌是估算出来的，注释即依据，不再另设开关。
+    private static readonly TimeSpan DefaultTokenLifetime = TimeSpan.FromHours(12);
+    // 剩余不到这个时间就静默续期，不打扰玩家。一次续期换一整段新的 12 小时。
+    internal static readonly TimeSpan RenewalLeadTime = TimeSpan.FromHours(1);
     private static string? _accessToken;
+    private static DateTimeOffset? _expiresAt;
+    // 令牌与到期时刻要成对读写（续期会同时换掉两者），改动都在这把锁里。
+    private static readonly object SessionLock = new();
     private static readonly Regex AuthorizationValue = new(@"\A[A-Za-z0-9_-]{43}\z", RegexOptions.CultureInvariant);
 
     internal static bool CanEditPreferences => Volatile.Read(ref _accessToken) is not null;
+
+    /// <summary>令牌到期时刻（UTC）。没有令牌、或老会话文件没记这一项时为 null。</summary>
+    internal static DateTimeOffset? TokenExpiresAt
+    {
+        get
+        {
+            lock (SessionLock)
+                return Volatile.Read(ref _accessToken) is null ? null : _expiresAt;
+        }
+    }
+
+    /// <summary>离到期还有多久；未知有效期按 12 小时估算，已过期返回负数。</summary>
+    internal static TimeSpan? TokenRemaining => TokenExpiresAt is { } expiresAt ? expiresAt - DateTimeOffset.UtcNow : null;
+
+    /// <summary>令牌缺失 / 已过期 / 剩余时间不足 <see cref="RenewalLeadTime"/>：该走一次静默续期。</summary>
+    internal static bool TokenNeedsRenewal => TokenRemaining is not { } remaining || remaining < RenewalLeadTime;
 
     internal static async Task<LauncherAccount> SignInAsync(string language, string returnText, string returnLinkText, CancellationToken cancellation,
         Action<Uri> authorizationPageReady)
@@ -135,11 +161,30 @@ internal static class LauncherAccountClient
             account.RankTags is not { Length: <= 6 })
             throw new InvalidDataException("Invalid launcher account profile.");
         cancellation.ThrowIfCancellationRequested();
-        Volatile.Write(ref _accessToken, exchangeResult.AccessToken);
-        // 关掉启动器不再等于退出登录：把令牌与资料存下来，下次启动直接续用。
+        // 关掉启动器不再等于退出登录：把令牌、到期时刻与资料存下来，下次启动直接续用。
         var signedIn = account.DanmakuStyle is { IsValid: true } ? account : account with { DanmakuStyle = null };
-        LauncherAccountSession.Save(exchangeResult.AccessToken, signedIn);
+        DateTimeOffset? expiresAt = exchangeResult.AccessToken is null ? null : ResolveExpiry(exchangeResult.ExpiresIn);
+        SetToken(exchangeResult.AccessToken, expiresAt);
+        LauncherAccountSession.Save(exchangeResult.AccessToken, signedIn, expiresAt);
         return signedIn;
+    }
+
+    /// <summary>
+    /// 站点给的 <c>expiresIn</c>（秒）是权威值；老部署或不带该字段时按
+    /// <see cref="DefaultTokenLifetime"/> 估算 —— 注释就是这段估算的依据。
+    /// </summary>
+    private static DateTimeOffset ResolveExpiry(long? expiresInSeconds) =>
+        expiresInSeconds is > 0 and <= 30L * 24 * 60 * 60
+            ? DateTimeOffset.UtcNow.AddSeconds(expiresInSeconds.Value)
+            : DateTimeOffset.UtcNow + DefaultTokenLifetime;
+
+    private static void SetToken(string? token, DateTimeOffset? expiresAt)
+    {
+        lock (SessionLock)
+        {
+            Volatile.Write(ref _accessToken, string.IsNullOrWhiteSpace(token) ? null : token);
+            _expiresAt = string.IsNullOrWhiteSpace(token) ? null : expiresAt;
+        }
     }
 
     internal static async Task<Uri> GetPersonalCenterUriAsync(string language, CancellationToken cancellation)
@@ -200,7 +245,12 @@ internal static class LauncherAccountClient
     {
         // 显式退出（或服务端拒绝）才清本地会话；关窗口不再走这里。
         LauncherAccountSession.Clear();
-        var token = Interlocked.Exchange(ref _accessToken, null);
+        string? token;
+        lock (SessionLock)
+        {
+            token = _accessToken;
+            SetToken(null, null);
+        }
         if (token is null) return;
         try
         {
@@ -360,17 +410,89 @@ internal static class LauncherAccountClient
 
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    private sealed record ProfileResponse(LauncherAccount Profile, string? AccessToken);
+    private sealed record ProfileResponse(LauncherAccount Profile, string? AccessToken, long? ExpiresIn);
+    private sealed record RenewalResponse(string? AccessToken, long? ExpiresIn);
     private sealed record BrowserTicketResponse(string? Ticket);
 
-    /// <summary>启动时把上次登录的账号与令牌接回来（没有或解不开就返回 null）。</summary>
-    internal static LauncherAccount? RestoreStoredSession()
+    /// <summary>启动时把上次落盘的资料与令牌读回来（没有或解不开返回 null）。</summary>
+    internal static LauncherStoredSession? LoadStoredSession() => LauncherAccountSession.Load();
+
+    /// <summary>把会话里的令牌接回内存（没有令牌就什么都不做，资料由调用方处理）。</summary>
+    internal static void ResumeStoredToken(LauncherStoredSession stored) => SetToken(stored.Token, stored.ExpiresAt);
+
+    /// <summary>
+    /// 静默续期：用当前令牌换一枚新的，全程不弹网页、不弹提示。
+    /// <para>
+    /// 站点是 <c>POST /api/launcher/auth/refresh</c>（Bearer，无 cookie / 无 Origin），
+    /// 返回 <c>{ accessToken, expiresIn }</c>；旧令牌在服务端被这次调用消耗掉。站点还没部署
+    /// 新接口时它会返回 404/405，令牌被撤掉或账号被禁用时返回 401 —— 这三种都只是"续不上"，
+    /// 不是崩溃，调用方据此回到未登录即可。
+    /// </para>
+    /// 日志只写"已续期，剩余 N 小时"，绝不写令牌本身或其任何片段。
+    /// </summary>
+    internal static async Task<bool> RenewAsync(LauncherAccount profile, CancellationToken cancellation)
     {
-        var stored = LauncherAccountSession.Load();
-        if (stored is null)
-            return null;
-        if (!string.IsNullOrWhiteSpace(stored.Token))
-            Volatile.Write(ref _accessToken, stored.Token);
-        return stored.Profile;
+        if (Volatile.Read(ref _accessToken) is not { } token)
+            return false;
+
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            new Uri(LauncherData.ServiceOrigin("LAUNCHER_AUTH_ORIGIN", "https://console.vi.ramirinko.top"), "/api/launcher/auth/refresh"));
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
+        byte[] payload;
+        try
+        {
+            payload = await LauncherData.RequestAsync(request, 8 * 1024, timeout.Token).ConfigureAwait(false);
+        }
+        catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Unauthorized
+                                                     or HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed
+                                                     or HttpStatusCode.Forbidden)
+        {
+            LauncherLog.Write("account", error.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed
+                ? "站点没有续期接口，令牌到期后需要重新登录"
+                : "续期被站点拒绝（令牌已失效或账号不可用），需要重新登录");
+            return false;
+        }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+        {
+            LauncherLog.Write("account", "续期请求超时，稍后再试");
+            return false;
+        }
+
+        var renewed = JsonSerializer.Deserialize<RenewalResponse>(payload, LauncherData.Json);
+        if (renewed?.AccessToken is not { Length: > 0 and <= 64 } fresh || !AuthorizationValue.IsMatch(fresh))
+        {
+            LauncherLog.Write("account", "续期响应无法识别，保留现有登录状态");
+            return false;
+        }
+
+        cancellation.ThrowIfCancellationRequested();
+        DateTimeOffset expiresAt = ResolveExpiry(renewed.ExpiresIn);
+        SetToken(fresh, expiresAt);
+        LauncherAccountSession.Save(fresh, profile, expiresAt);
+        LauncherLog.Write("account",
+            $"账号令牌已静默续期，剩余 {(expiresAt - DateTimeOffset.UtcNow).TotalHours:0.#} 小时");
+        return true;
+    }
+
+    /// <summary>
+    /// 令牌续不上时回到未登录：内存里的令牌清掉，会话文件里**只清令牌**，昵称 / 头像 / 徽章
+    /// 原样留着 —— 下一次登录成功会被新的整套资料覆盖，中间不让玩家失去"上次是谁"的线索。
+    /// </summary>
+    internal static void ForgetToken(LauncherAccount profile, bool writeSession = true)
+    {
+        string? previous;
+        lock (SessionLock)
+        {
+            previous = _accessToken;
+            SetToken(null, null);
+        }
+        // 会话文件里本来就没有令牌时不必重写：每次启动都摸一遍 DPAPI 文件没有意义。
+        if (writeSession)
+            LauncherAccountSession.Save(null, profile, null);
+        LauncherLog.Write("account", previous is null
+            ? "账号会话里没有令牌（登录时站点没有签发），需要重新登录后才能带身份"
+            : "账号令牌已失效，已保留资料并回到未登录状态");
     }
 }

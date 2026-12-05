@@ -77,6 +77,8 @@ public sealed partial class SettingsPane : UserControl
     private string? _uid;
     private ImageSource? _avatar;
     private string? _statusKey;
+    // 已经排版好的「已登录，有效期至 …」，由主窗口按令牌到期时刻算好传进来。
+    private string? _expiresText;
     private bool _pending;
     private bool _authorizationPageReady;
     // 上一次落过的圆角档位：只在真的切换时记一行日志，换主题不该刷屏。
@@ -403,12 +405,12 @@ public sealed partial class SettingsPane : UserControl
 
     private Storyboard? _saveStatusStoryboard;
 
-    internal void SetAccountDetails(string? nickname, string? username, string? uid, ImageSource? avatar, bool pending, bool canEditPreferences, string? statusKey)
+    internal void SetAccountDetails(string? nickname, string? username, string? uid, ImageSource? avatar, bool pending, bool canEditPreferences, string? statusKey, string? expiresText = null)
     {
         var previousNickname = _nickname;
         _nickname = Clean(nickname); _username = Clean(username); _uid = Clean(uid); _avatar = avatar;
         if (previousNickname is not null && _nickname is null) AccountPreferencesSignOutRequested?.Invoke(this, EventArgs.Empty);
-        _pending = pending; _statusKey = Clean(statusKey); RefreshAccountContent();
+        _pending = pending; _statusKey = Clean(statusKey); _expiresText = Clean(expiresText); RefreshAccountContent();
         if (canEditPreferences && _nickname is not null && !_accountPreferencesReady && !_accountPreferenceLoadPending)
         {
             _accountPreferenceLoadPending = true;
@@ -1517,6 +1519,8 @@ public sealed partial class SettingsPane : UserControl
         AccountWaitingText.Visibility = _pending && _nickname is not null ? Visibility.Visible : Visibility.Collapsed;
         AccountStatusText.Text = _statusKey is null ? string.Empty : _text(_statusKey);
         AccountStatusText.Visibility = _statusKey is null ? Visibility.Collapsed : Visibility.Visible;
+        AccountExpiresText.Text = _expiresText ?? string.Empty;
+        AccountExpiresText.Visibility = _expiresText is null || _nickname is null ? Visibility.Collapsed : Visibility.Visible;
         AuthorizationPageHint.Visibility = _pending && _authorizationPageReady ? Visibility.Visible : Visibility.Collapsed;
         AccountDetails.Visibility = AccountLauncherAccentCard.Visibility = _nickname is null ? Visibility.Collapsed : Visibility.Visible;
         AccountPreferencesCard.Visibility = _nickname is null || !_accountPreferencesReady ? Visibility.Collapsed : Visibility.Visible;
