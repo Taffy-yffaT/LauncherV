@@ -24,6 +24,22 @@ namespace LauncherV.Danmaku;
 /// </summary>
 internal sealed class DanmakuOverlay : IDisposable
 {
+    /// <summary>
+    /// 输入框被什么挡住。两种都来自站点（各自的行号见各自 setter），到期就自己解开：
+    /// <list type="bullet">
+    /// <item><see cref="Muted"/>：<c>event: mute</c> 帧，或发送时 403 <c>code:"muted"</c>；</item>
+    /// <item><see cref="RateLimited"/>：429 <c>rate_limit</c> / 间隔不够，按 <c>Retry-After</c> 冷却。</item>
+    /// </list>
+    /// 游客 @ 额度用完（429 <c>guest_bot_daily_limit</c>）**不在这里** —— 站点明说普通弹幕不受影响，
+    /// 所以那种情况只在输入框上方弹一句原话，输入框照旧能用。
+    /// </summary>
+    private enum SendLock
+    {
+        None,
+        Muted,
+        RateLimited,
+    }
+
     // —— 设计稿常数（都在 1280×720 的 ScaledContent 坐标系里） ——
 
     /// <summary>设计稿宽（`ScaledContent` Width）。</summary>
@@ -107,12 +123,49 @@ internal sealed class DanmakuOverlay : IDisposable
     /// <summary>常驻输入框：发弹幕最要紧的是"能直接打字"，藏进按钮弹层用户根本找不到。</summary>
     private readonly TextBox _inlineSend = new();
 
+    /// <summary>平时那句占位提示；受限时被「为什么不能发」顶替（见 <see cref="RefreshSendAvailability"/>）。</summary>
+    private string _defaultPlaceholder = string.Empty;
+
     private readonly TranslateTransform _boardShift = new();
 
     private readonly CancellationTokenSource _lifetime = new();
 
     private DispatcherQueueTimer? _mentionDebounce;
     private readonly DispatcherQueue? _dispatcher;
+
+    /// <summary>限制状态 / 一次性说明的到点检查；有计时限制时才跑。</summary>
+    private DispatcherQueueTimer? _lockTimer;
+
+    /// <summary>禁言状态中枢的订阅句柄。<see cref="Dispose"/> 里必须退订。</summary>
+    private IDisposable? _muteWatch;
+
+    /// <summary>输入框现在被什么挡住（<see cref="SendLock.None"/> = 没被挡）。</summary>
+    private SendLock _lock = SendLock.None;
+
+    /// <summary>这次限制什么时候解除；null = 站点没说（永久禁言）或压根不是计时限制。</summary>
+    private DateTimeOffset? _lockUntil;
+
+    private bool _lockPermanent;
+    private bool _lockCommunity;
+
+    /// <summary>站点在这次拒绝里给的原话（<c>error</c>），有就优先当那句说明。</summary>
+    private string _lockReason = string.Empty;
+
+    /// <summary>一次性的说明（不是限制）：站点拒绝理由，弹在输入框上方 8 秒。</summary>
+    private string _flashNotice = string.Empty;
+
+    private DateTimeOffset _flashUntil;
+
+    /// <summary>输入框上方的说明弹窗（游客 @ 额度用完、422 拒绝之类的一次性理由）。</summary>
+    private Flyout? _noticeFlyout;
+
+    private TextBlock? _noticeText;
+
+    /// <summary>上次写进输入框的占位文案：只有变过才动控件。</summary>
+    private string _shownPlaceholder = string.Empty;
+
+    /// <summary>正在等一次发送的结果：期间不能再点。</summary>
+    private bool _sending;
 
     private double _width;
     private double _height;
@@ -162,6 +215,10 @@ internal sealed class DanmakuOverlay : IDisposable
         BuildDock();
         _root.Children.Add(_dock);
 
+        // 站点的禁言状态：流收到 event: mute 就投进中枢，这里挂上（挂上时立刻拿一次当前状态，
+        // 免得到点才展开、才发现早就被禁言了）。
+        _muteWatch = DanmakuMuteHub.Observe(OnMuteChanged);
+
         context.GeometryChanged += (_, args) => OnGeometryChanged(args.Width, args.Height);
         LayoutEverything();
 
@@ -200,7 +257,11 @@ internal sealed class DanmakuOverlay : IDisposable
         _inlineSend.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         _sendButton.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         if (!expanded)
+        {
             CloseMentionPopup();
+            // 收起时输入框藏起来了，说明弹窗没有锚点，留着也是一块浮在空中的字。
+            HideNoticePopup();
+        }
 
         _boardWindow.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         // 收起时画布层整块藏起来（Visibility=Collapsed 不参与命中测试），所以「非展开态点不到」这一条
@@ -251,7 +312,9 @@ internal sealed class DanmakuOverlay : IDisposable
         _historyButton.Click += (_, _) => ShowHistory();
         _historyButton.Visibility = Visibility.Collapsed;
 
-        _inlineSend.PlaceholderText = Text("pluginsDanmakuSendPlaceholder", "发一条弹幕（1–60 字）");
+        _defaultPlaceholder = Text("pluginsDanmakuSendPlaceholder", "发一条弹幕（1–60 字）");
+        _shownPlaceholder = _defaultPlaceholder;
+        _inlineSend.PlaceholderText = _defaultPlaceholder;
         _inlineSend.MinWidth = 150;
         _inlineSend.Width = 190;
         _inlineSend.MinHeight = 28;
@@ -307,6 +370,7 @@ internal sealed class DanmakuOverlay : IDisposable
         _dockRow.Children.Add(_sendButton);
         _dockRow.Children.Add(_toggleButton);
 
+        // 「为什么不能发」就写在输入框里（占位文案），不加第二行 —— 控制条高度不变，锚点也不用重算。
         _dock.Child = _dockRow;
         _dock.Padding = new Thickness(3);
         _dock.BorderThickness = new Thickness(1);
@@ -320,6 +384,12 @@ internal sealed class DanmakuOverlay : IDisposable
             _mentionDebounce.Interval = TimeSpan.FromMilliseconds(300);
             _mentionDebounce.IsRepeating = false;
             _mentionDebounce.Tick += OnMentionDebounceElapsed;
+
+            // 限制的倒计时 / 到点解锁。只在有计时限制时跑（见 EnsureLockTimer）。
+            _lockTimer = _dispatcher.CreateTimer();
+            _lockTimer.Interval = TimeSpan.FromSeconds(1);
+            _lockTimer.IsRepeating = true;
+            _lockTimer.Tick += OnLockTick;
         }
     }
 
@@ -337,19 +407,378 @@ internal sealed class DanmakuOverlay : IDisposable
         button.UseSystemFocusVisuals = true;
     }
 
+    /// <summary>
+    /// 输入框能不能点、框里那句提示写什么 —— **只有这里算**。
+    ///
+    /// <para>三个来源合成一个结果：设置里的 <c>allowSend</c>、站点给的三类限制（<see cref="SendLock"/>）、
+    /// 正在发送。限制到期、收到解禁帧、设置改了都会回到这里，所以不会出现「禁言解了但输入框还灰着」。</para>
+    ///
+    /// <para>那句说明写在<b>输入框内</b>（<see cref="TextBox.PlaceholderText"/>），不另起一行 ——
+    /// 控制条高度不变，也就不会牵动锚点与弹幕带。框里已经有正文时占位文案看不见，
+    /// 所以同一个句子同时写进 <c>HelpText</c>（读屏 / 自动化 / 悬停提示都能拿到）。</para>
+    /// </summary>
     private void RefreshSendAvailability()
     {
-        bool allowed = _actions.SendEnabled;
-        // 输入框与发送按钮一起跟着 allowSend 走：关着的时候灰掉，但不藏起来，
-        // 用户看得见入口、也知道为什么点不动。
+        if (_disposed)
+            return;
+
+        ExpireLockIfDue();
+
+        bool sendEnabled = _actions?.SendEnabled ?? false;
+        string notice = NoticeText(sendEnabled);
+        bool locked = _lock != SendLock.None;
+        bool allowed = sendEnabled && !locked && !_sending;
+
+        // 输入框与发送按钮一起灰掉，但不藏起来：用户看得见入口、也知道为什么点不动。
         _inlineSend.IsEnabled = allowed;
         _sendButton.IsEnabled = allowed;
-        string hint = allowed
-            ? Text("pluginsDanmakuSend", "发送")
-            : Text("pluginsDanmakuSendOff", "发送已关闭：在 设置 → 插件 → ⋯ → 允许发送 里打开");
+
+        // 被限制时把「为什么」顶到占位文案上；没限制就退回平时那句（1–60 字）。
+        string placeholder = notice.Length > 0 ? notice : _defaultPlaceholder;
+        if (_shownPlaceholder != placeholder)
+        {
+            _shownPlaceholder = placeholder;
+            _inlineSend.PlaceholderText = placeholder;
+        }
+
+        // 读屏与自动化靠 HelpText 念原因（禁用态的 TextBox 不一定读得到占位符）。
+        string hint = notice.Length > 0 ? notice : Text("pluginsDanmakuSend", "发送");
         AutomationProperties.SetHelpText(_sendButton, hint);
         AutomationProperties.SetHelpText(_inlineSend, hint);
+        ToolTipService.SetToolTip(_inlineSend, notice.Length > 0 ? notice : null);
     }
+
+    /// <summary>
+    /// 那「一句话」。顺序是：设置关着 → 两类限制 → 已挂着的说明。
+    /// 限制类里**服务端原话优先**（站点 <c>error</c>），没有原话才用本地模板。
+    /// </summary>
+    private string NoticeText(bool sendEnabled)
+    {
+        if (!sendEnabled)
+            return Text("pluginsDanmakuSendOff", "发送已关闭：在 设置 → 插件 → ⋯ → 允许发送 里打开");
+
+        switch (_lock)
+        {
+            case SendLock.Muted:
+                if (_lockPermanent)
+                    return Text("pluginsDanmakuMuteForever", "已被永久禁言，不能发送弹幕");
+                return _lockUntil is { } until
+                    ? Format(_lockCommunity
+                            ? Text("pluginsDanmakuCommunityMuteUntil", "社区禁言至 {0}")
+                            : Text("pluginsDanmakuMuteUntil", "已被禁言，至 {0}"),
+                        Clock(until))
+                    : NonEmpty(_lockReason, Text("pluginsDanmakuMute", "已被禁言，暂时不能发送弹幕"));
+            case SendLock.RateLimited:
+                return NonEmpty(_lockReason, Text("pluginsDanmakuSendRateLimited", "发送太频繁，稍后再试"))
+                       + CountdownSuffix();
+            default:
+                // 一次性说明走输入框上方的弹窗，不占占位文案（否则框里有字时会被遮住，没字又重复一遍）。
+                return string.Empty;
+        }
+    }
+
+    /// <summary>限流冷却还剩几秒：挂在那句话后面，每秒刷新一次。</summary>
+    private string CountdownSuffix()
+    {
+        if (_lockUntil is not { } resume)
+            return string.Empty;
+        int seconds = Math.Max(0, (int)Math.Ceiling((resume - DateTimeOffset.Now).TotalSeconds));
+        return seconds > 0
+            ? Format(Text("pluginsDanmakuRetrySuffix", "（{0} 秒）"), seconds)
+            : string.Empty;
+    }
+
+    /// <summary>到点了就自己解锁；一次性说明到点自己撤。定时器只在还需要它的时候跑。</summary>
+    private void ExpireLockIfDue()
+    {
+        DateTimeOffset now = DateTimeOffset.Now;
+
+        if (_lock != SendLock.None && _lockUntil is { } until && now >= until)
+        {
+            _context.Log.Info($"发送限制已到期（{_lock}）：输入框恢复");
+            _lock = SendLock.None;
+            _lockUntil = null;
+            _lockPermanent = false;
+            _lockCommunity = false;
+            _lockReason = string.Empty;
+            _flashNotice = Text("pluginsDanmakuSendRestored", "限制已解除，可以发送了");
+            _flashUntil = now.AddSeconds(5);
+            ShowNoticePopup(_flashNotice);
+        }
+
+        if (_flashNotice.Length > 0 && now >= _flashUntil)
+        {
+            _flashNotice = string.Empty;
+            HideNoticePopup();
+        }
+
+        EnsureLockTimer();
+    }
+
+    /// <summary>
+    /// 上锁（只有禁言与限流冷却会走到这里，两者都有「到什么时候」的概念）。
+    /// <see cref="SendLock.Muted"/> 允许没有到期时间（永久封禁）；限流没给时间就退化成一句一次性说明。
+    /// </summary>
+    private void SetLock(SendLock kind, DateTimeOffset? until, bool permanent, bool community, string reason)
+    {
+        if (_disposed)
+            return;
+
+        if (kind != SendLock.Muted && until is null)
+        {
+            FlashNotice(reason);
+            return;
+        }
+
+        _lock = kind;
+        _lockPermanent = permanent && kind == SendLock.Muted;
+        _lockUntil = _lockPermanent ? null : until;
+        _lockCommunity = community && kind == SendLock.Muted;
+        _lockReason = Clean(reason);
+        _flashNotice = string.Empty;
+        HideNoticePopup();
+
+        _context.Log.Info($"发送被限制：{kind} · {(_lockPermanent ? "无到期时间" : _lockUntil is { } deadline ? Clock(deadline) : "站点没给时间")}" +
+                          (_lockReason.Length > 0 ? $" · 站点说明「{_lockReason}」" : string.Empty));
+        RefreshSendAvailability();
+    }
+
+    /// <summary>解锁（可选：顺带在输入框上方说一句「已解除」，5 秒后自己收）。</summary>
+    private void ClearLock(string note)
+    {
+        _lock = SendLock.None;
+        _lockUntil = null;
+        _lockPermanent = false;
+        _lockCommunity = false;
+        _lockReason = string.Empty;
+        if (note.Length > 0)
+        {
+            _flashNotice = note;
+            _flashUntil = DateTimeOffset.Now.AddSeconds(5);
+            ShowNoticePopup(note);
+        }
+        RefreshSendAvailability();
+    }
+
+    /// <summary>
+    /// 站点说「你现在被禁言 / 现在解禁了」。禁言帧总是覆盖当前限制（禁言优先于限流冷却），
+    /// 解禁帧只清「禁言」这一类 —— 别把正在跑的限流冷却一起放掉。
+    /// </summary>
+    private void ApplyMute(DanmakuMuteState state)
+    {
+        if (_disposed)
+            return;
+        if (state.Muted)
+        {
+            SetLock(SendLock.Muted, state.ExpiresAt, state.Permanent, state.Community, string.Empty);
+            return;
+        }
+        if (_lock == SendLock.Muted)
+        {
+            _context.Log.Info("站点解禁：输入框恢复");
+            ClearLock(Text("pluginsDanmakuSendRestored", "限制已解除，可以发送了"));
+        }
+    }
+
+    /// <summary>读流线程回调：切到 UI 线程再动界面。</summary>
+    private void OnMuteChanged(DanmakuMuteState state)
+    {
+        if (_disposed)
+            return;
+        if (_dispatcher is null || _dispatcher.HasThreadAccess)
+        {
+            ApplyMute(state);
+            return;
+        }
+
+        try
+        {
+            _dispatcher.TryEnqueue(() => ApplyMute(state));
+        }
+        catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException)
+        {
+            // 调度器跟着窗口走了：界面已经不在了。
+            _ = error;
+        }
+    }
+
+    /// <summary>
+    /// 把一次发送的结果并到同一套状态里 —— 站点也是这么做的：403 <c>muted</c> 直接喂给禁言状态机，
+    /// 429 的 <c>Retry-After</c> 直接喂给冷却倒计时，其余拒绝把 <c>error</c> 原话贴到状态行
+    /// （<c>assets/danmaku.js:3871-3904、3327-3362</c>）。
+    /// </summary>
+    private void ApplySendResult(DanmakuSendResult result)
+    {
+        switch (result.Outcome)
+        {
+            case DanmakuSendOutcome.Sent:
+            case DanmakuSendOutcome.PendingReview:
+                // 成功了就把上一次的说明撤掉，别让用户以为还在受限。
+                _flashNotice = string.Empty;
+                HideNoticePopup();
+                if (_lock == SendLock.RateLimited)
+                    ClearLock(string.Empty);
+                return;
+            case DanmakuSendOutcome.Muted:
+                SetLock(SendLock.Muted, result.BlockedUntil, result.BlockedPermanent, result.BlockedCommunity, result.Detail);
+                return;
+            case DanmakuSendOutcome.GuestBotUsed:
+                // 游客的 @ 额度用完：站点明说「普通弹幕不受影响」（assets/danmaku.js:3716），
+                // 所以输入框不禁用，只在它上面弹一句站点的原话。
+                FlashNotice(result.Detail);
+                return;
+            case DanmakuSendOutcome.RateLimited:
+                SetLock(SendLock.RateLimited, RetryAt(result), permanent: false, community: false, result.Detail);
+                return;
+            default:
+                // 422 屏蔽词、403 来源、409 nonce… 只弹一句原话，不锁输入框。
+                FlashNotice(result.Detail);
+                return;
+        }
+    }
+
+    /// <summary>429 的 <c>Retry-After</c> 秒数（没有就用 <c>X-Danmaku-Cooldown</c>）换成绝对时间。</summary>
+    private static DateTimeOffset? RetryAt(DanmakuSendResult result)
+    {
+        int seconds = result.RetryAfterSeconds > 0 ? result.RetryAfterSeconds : result.CooldownSeconds;
+        return seconds > 0 ? DateTimeOffset.Now.AddSeconds(seconds) : null;
+    }
+
+    /// <summary>
+    /// 一次性说明：**不锁输入框**，在输入框上方弹一句站点原话（8 秒后自己收）。
+    /// 已经因为禁言 / 冷却锁着的时候并进输入框里那条占位文案，不再弹窗。
+    /// </summary>
+    private void FlashNotice(string message)
+    {
+        string text = Clean(message);
+        if (text.Length == 0)
+            return;
+
+        if (_lock != SendLock.None)
+        {
+            _lockReason = text;
+            RefreshSendAvailability();
+            return;
+        }
+
+        _flashNotice = text;
+        _flashUntil = DateTimeOffset.Now.AddSeconds(8);
+        ShowNoticePopup(text);
+        RefreshSendAvailability();
+    }
+
+    /// <summary>
+    /// 输入框上方的说明弹窗（<see cref="Flyout"/> 挂在输入框上，往<b>上</b>开）。
+    /// 收起状态没有输入框可锚，直接不弹。
+    /// </summary>
+    private void ShowNoticePopup(string text)
+    {
+        if (_disposed || !_expanded)
+            return;
+
+        try
+        {
+            if (_noticeFlyout is null || _noticeText is null)
+            {
+                _noticeText = new TextBlock
+                {
+                    FontSize = 12,
+                    MaxWidth = 280,
+                    TextWrapping = TextWrapping.Wrap,
+                };
+                AutomationProperties.SetAutomationId(_noticeText, "DanmakuSendNotice");
+                _noticeFlyout = new Flyout
+                {
+                    Placement = FlyoutPlacementMode.Top,
+                    Content = _noticeText,
+                };
+            }
+
+            _noticeText.Text = text;
+            AutomationProperties.SetName(_noticeText, text);
+            _noticeFlyout.ShowAt(_inlineSend, new FlyoutShowOptions { Placement = FlyoutPlacementMode.Top });
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException
+                                          or System.Runtime.InteropServices.COMException)
+        {
+            // 弹窗弹不出来只是少一句话，不能影响输入框本身的可用性。
+            _context.Log.Info($"说明弹窗没能弹出：{error.GetType().Name}");
+        }
+    }
+
+    private void HideNoticePopup()
+    {
+        if (_noticeFlyout is null)
+            return;
+        try
+        {
+            _noticeFlyout.Hide();
+        }
+        catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException)
+        {
+            _ = error;
+        }
+    }
+
+    private void EnsureLockTimer()
+    {
+        if (_lockTimer is not { } timer)
+            return;
+        bool wanted = (_lock != SendLock.None && _lockUntil is not null) || _flashNotice.Length > 0;
+        if (wanted == timer.IsRunning)
+            return;
+        try
+        {
+            if (wanted)
+                timer.Start();
+            else
+                timer.Stop();
+        }
+        catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException)
+        {
+            _lockTimer = null;
+            _ = error;
+        }
+    }
+
+    /// <summary>每秒一次：刷新倒计时、到点解锁、撤掉过期的一句说明。</summary>
+    private void OnLockTick(DispatcherQueueTimer sender, object args)
+    {
+        if (_disposed)
+            return;
+        RefreshSendAvailability();
+    }
+
+    /// <summary>站点的时间戳按本机时区显示（站点网页用的是北京时间）。</summary>
+    private static string Clock(DateTimeOffset moment)
+    {
+        DateTimeOffset local = moment.ToLocalTime();
+        string pattern = local.Year == DateTimeOffset.Now.Year ? "MM-dd HH:mm" : "yyyy-MM-dd HH:mm";
+        return local.ToString(pattern, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>模板里一个 <c>{0}</c>；模板坏了就退回只显示值，绝不抛。</summary>
+    private static string Format(string template, object value)
+    {
+        try
+        {
+            return string.Format(CultureInfo.InvariantCulture, template, value);
+        }
+        catch (FormatException)
+        {
+            return value.ToString() ?? string.Empty;
+        }
+    }
+
+    /// <summary>站点原话可能带空白；空的就当没有。</summary>
+    private static string Clean(string message)
+    {
+        string text = (message ?? string.Empty).Trim();
+        return text.Length <= 120 ? text : text[..119] + "…";
+    }
+
+    private static string NonEmpty(string first, string fallback) =>
+        string.IsNullOrWhiteSpace(first) ? fallback : first;
 
     // —— 几何 ——
 
@@ -731,20 +1160,22 @@ internal sealed class DanmakuOverlay : IDisposable
 
     private async Task SendInlineAsync()
     {
-        if (_actions is null || !_actions.SendEnabled)
+        if (_actions is null || !_actions.SendEnabled || _sending || _lock != SendLock.None)
             return;
         string text = _inlineSend.Text.Trim();
         if (text.Length == 0)
             return;
 
-        _inlineSend.IsEnabled = false;
-        _sendButton.IsEnabled = false;
+        _sending = true;
+        RefreshSendAvailability();
         try
         {
             var result = await _actions.SendAsync(text,
                 _pendingMentions.Count > 0 ? _pendingMentions.ToArray() : null).ConfigureAwait(true);
             _context.Log.Info($"发送结果：{result.Outcome}" +
                 (result.Detail.Length > 0 ? $"（{result.Detail}）" : string.Empty));
+            // 失败也要落到界面上：服务端那句话就是输入框下面那一行，不是只写日志。
+            ApplySendResult(result);
             if (result.Outcome is DanmakuSendOutcome.Sent)
             {
                 _inlineSend.Text = string.Empty;
@@ -758,6 +1189,7 @@ internal sealed class DanmakuOverlay : IDisposable
         }
         finally
         {
+            _sending = false;
             RefreshSendAvailability();
         }
     }
@@ -1114,7 +1546,39 @@ internal sealed class DanmakuOverlay : IDisposable
             _mentionDebounce = null;
         }
 
+        if (_lockTimer is not null)
+        {
+            try
+            {
+                _lockTimer.Stop();
+                _lockTimer.Tick -= OnLockTick;
+            }
+            catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException)
+            {
+                // 同上。
+            }
+            _lockTimer = null;
+        }
+
+        // 退订禁言中枢：插件重载后旧浮层不能再被幽灵调用。
+        IDisposable? muteWatch = _muteWatch;
+        _muteWatch = null;
+        if (muteWatch is not null)
+        {
+            try
+            {
+                muteWatch.Dispose();
+            }
+            catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException)
+            {
+                _ = error;
+            }
+        }
+
         _historyFlyout?.Hide();
+        HideNoticePopup();
+        _noticeFlyout = null;
+        _noticeText = null;
         CloseMentionPopup();
 
         try

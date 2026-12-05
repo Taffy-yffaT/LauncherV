@@ -68,6 +68,18 @@ internal sealed class DanmakuStream : IDisposable
     /// <summary>「哦鲸鲸正在想」的中间态：pending 登记、done 撤销（站点 ai-thinking 事件）。</summary>
     internal event Action<DanmakuThinkingState>? ThinkingChanged;
 
+    /// <summary>
+    /// 「我现在还能不能发言」变了：一帧 <c>event: mute</c>，负载就是站点 <c>sendMuteStatus()</c> 的
+    /// <c>{ muted, expiresAt, source? }</c>（<c>_danmaku.js:1335-1342、1576</c> 发出）。
+    ///
+    /// <para>连接建立时站点只在<b>被禁言</b>的情况下补发一次（<c>open()</c> 里 <c>if (initialMute?.muted)</c>），
+    /// 解禁时会推 <c>{ muted:false, expiresAt:null }</c>（<c>liftMute</c> → <c>notify</c>），
+    /// 所以「没收到帧」= 维持原状，不是「没被禁言」。</para>
+    ///
+    /// <para>在后台读流线程上触发，订阅方自己投递到 UI 线程。</para>
+    /// </summary>
+    internal event Action<DanmakuMuteState>? MuteChanged;
+
     internal int ReceivedCount => Volatile.Read(ref _received);
 
     internal void Start()
@@ -220,8 +232,8 @@ internal sealed class DanmakuStream : IDisposable
 
         if (eventName is not null)
         {
-            // availability 是实时区总开关，like 交给动作层刷新计数；其余命名事件（mute / remove /
-            // community-vote / ai-thinking / word-review）不做：插件不负责管理台那套东西。
+            // availability 是实时区总开关，like 交给动作层刷新计数，mute 决定输入框能不能用；
+            // 其余命名事件（remove / community-vote / word-review）不做：插件不负责管理台那套东西。
             if (eventName == "availability" && payload != _availability)
             {
                 _availability = payload;
@@ -234,6 +246,10 @@ internal sealed class DanmakuStream : IDisposable
             else if (eventName == "ai-thinking")
             {
                 RaiseThinking(payload);
+            }
+            else if (eventName == "mute")
+            {
+                RaiseMute(payload);
             }
             return false;
         }
@@ -295,6 +311,39 @@ internal sealed class DanmakuStream : IDisposable
             _log.Info($"ai-thinking 帧解析失败：{error.Message}");
         }
     }
+    /// <summary>
+    /// 处理一帧 <c>event: mute</c>。判据逐条对照站点前端 <c>setMute()</c>（<c>assets/danmaku.js:3335-3351</c>）：
+    /// <c>muted</c> 必须是布尔，<c>muted:true</c> 且 <c>expiresAt</c> 非 null 时必须能解析成时间，
+    /// 已经过期的一帧按「没被禁言」处理；<c>source</c> 只有 <c>"community"</c> 一个取值。
+    /// 负载里没有任何身份字段，日志只打状态本身。
+    /// </summary>
+    private void RaiseMute(string payload)
+    {
+        if (!DanmakuMuteState.TryParse(payload, out DanmakuMuteState state))
+        {
+            _log.Warn("禁言帧解析失败，已跳过（字段不认识或不是 JSON）");
+            return;
+        }
+
+        _log.Info($"禁言状态：{state.Describe()}");
+
+        // 浮层拿不到这个 Stream 实例（插件装配不在本次改动范围），所以同时投进全局中枢。
+        DanmakuMuteHub.Publish(state);
+
+        Action<DanmakuMuteState>? handler = MuteChanged;
+        if (handler is null)
+            return;
+        try
+        {
+            handler(state);
+        }
+        catch (Exception error)
+        {
+            // 订阅方抛异常不能顺着读流线程走，否则会被当成网络错误触发重连。
+            _log.Error("禁言状态投递失败", error);
+        }
+    }
+
     private void RaiseLike(string payload)
     {
         Action<DanmakuLikeCount>? handler = LikeReceived;
@@ -573,3 +622,191 @@ internal sealed record DanmakuLikeCount(string MessageId, int Count);
 
 /// <summary>一条「哦鲸鲸正在想」的状态：pending=开始、done=结束，phase 是六个公开相位之一。</summary>
 internal sealed record DanmakuThinkingState(string MessageId, bool Pending, string Phase);
+
+/// <summary>
+/// 站点下发的禁言状态，就是 <c>event: mute</c> 那一帧的负载。
+///
+/// <para><b>真实形状</b>（<c>api/_danmaku.js:1523-1530、1335-1342、1576</c>）：
+/// <c>{ "muted": true|false, "expiresAt": "ISO 时间"|null, "source": "community"(可选) }</c>。
+/// 没有 <c>reason</c>、没有对象 id —— 被禁的是谁？这一帧本来就是「发给被禁的那个人」的，
+/// 所以只有状态。永久封禁是 <c>expiresAt:null</c>，社区投票禁言额外带 <c>source:"community"</c>。</para>
+/// </summary>
+internal sealed record DanmakuMuteState(bool Muted, DateTimeOffset? ExpiresAt, bool Community)
+{
+    /// <summary>「没被禁言」：初始值，也是解禁帧归一化之后的样子。</summary>
+    internal static readonly DanmakuMuteState Clean = new(false, null, false);
+
+    /// <summary>没有到期时间 = 站点说的永久封禁（<c>expiresAt:null</c>）。</summary>
+    internal bool Permanent => Muted && ExpiresAt is null;
+
+    /// <summary>日志用的一句话。不含令牌、账号、设备标识（站点这一帧里也没有这些）。</summary>
+    internal string Describe() => !Muted
+        ? "可以发送"
+        : Permanent
+            ? Community ? "社区禁言（无到期时间）" : "禁言（无到期时间）"
+            : string.Format(CultureInfo.InvariantCulture, "{0}至 {1:yyyy-MM-dd HH:mm}",
+                Community ? "社区禁言 " : "禁言 ", ExpiresAt!.Value.ToLocalTime());
+
+    /// <summary>
+    /// 宽容解析，判据照抄站点 <c>setMute()</c>（<c>assets/danmaku.js:3335-3341</c>）：
+    /// <c>muted</c> 必须是布尔；<c>muted:true</c> 且带到期时间时必须能解析，过期帧算解禁。
+    /// </summary>
+    internal static bool TryParse(string json, out DanmakuMuteState state)
+    {
+        state = Clean;
+        if (json.Length is 0 or > 512)
+            return false;
+
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return false;
+            if (!root.TryGetProperty("muted", out JsonElement mutedValue) ||
+                mutedValue.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                return false;
+            }
+
+            bool muted = mutedValue.GetBoolean();
+            string expiresAt = root.TryGetProperty("expiresAt", out JsonElement expiryValue) &&
+                               expiryValue.ValueKind == JsonValueKind.String
+                ? expiryValue.GetString() ?? string.Empty
+                : string.Empty;
+
+            DateTimeOffset? until = null;
+            if (expiresAt.Length > 0)
+            {
+                if (!TryParseTimestamp(expiresAt, out DateTimeOffset deadline))
+                    return false;
+                until = deadline;
+            }
+
+            // 断线重放 / 计时器晚到的一帧：时间已经过去，就当解禁。
+            if (muted && until is { } expired && expired <= DateTimeOffset.Now)
+            {
+                state = Clean;
+                return true;
+            }
+
+            bool community = muted && until is not null &&
+                             root.TryGetProperty("source", out JsonElement source) &&
+                             source.ValueKind == JsonValueKind.String &&
+                             string.Equals(source.GetString(), "community", StringComparison.Ordinal);
+
+            state = new DanmakuMuteState(muted, muted ? until : null, community);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>站点的时间戳都是 <c>toISOString()</c> 出来的；顺带认不带偏移的写法。</summary>
+    internal static bool TryParseTimestamp(string value, out DateTimeOffset parsed)
+    {
+        parsed = default;
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+        return DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal, out parsed);
+    }
+}
+
+/// <summary>
+/// 禁言状态的全局中枢：<see cref="DanmakuStream"/> 收到 <c>event: mute</c> 就往这里投一份，
+/// <see cref="DanmakuOverlay"/> 订阅它来算输入框能不能用。
+///
+/// <para><b>为什么是 static</b>：本插件里 Stream 由 <c>DanmakuPlugin</c> 创建、浮层由它另外创建，
+/// 两者之间没有互相引用（那个装配文件不在本次改动范围）。中枢只做「最后一次状态 + 订阅者」，
+/// 不持有网络、不持有 UI，也不缓存任何身份信息。订阅方断开时必须把返回的句柄 Dispose 掉，
+/// 否则插件重载后旧浮层会被幽灵调用。</para>
+/// </summary>
+internal static class DanmakuMuteHub
+{
+    private static readonly object Sync = new();
+    private static readonly List<Action<DanmakuMuteState>> Sinks = [];
+    private static DanmakuMuteState _current = DanmakuMuteState.Clean;
+
+    /// <summary>当前已知状态（没收到过任何帧就是「没被禁言」）。</summary>
+    internal static DanmakuMuteState Current
+    {
+        get
+        {
+            lock (Sync)
+                return _current;
+        }
+    }
+
+    /// <summary>
+    /// 订阅，并<b>立刻</b>拿到当前状态一次（晚挂上的浮层也能马上禁用输入框）。
+    /// 返回的句柄 Dispose 时退订。
+    /// </summary>
+    internal static IDisposable Observe(Action<DanmakuMuteState> sink)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+
+        DanmakuMuteState snapshot;
+        lock (Sync)
+        {
+            Sinks.Add(sink);
+            snapshot = _current;
+        }
+
+        try
+        {
+            sink(snapshot);
+        }
+        catch (Exception)
+        {
+            // 订阅方自己炸不该挡住别人（也不能让读流线程看见异常）。
+        }
+
+        return new Subscription(sink);
+    }
+
+    /// <summary>投递一帧状态。读流线程调用，订阅方负责切线程。</summary>
+    internal static void Publish(DanmakuMuteState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        Action<DanmakuMuteState>[] sinks;
+        lock (Sync)
+        {
+            _current = state;
+            sinks = [.. Sinks];
+        }
+
+        foreach (Action<DanmakuMuteState> sink in sinks)
+        {
+            try
+            {
+                sink(state);
+            }
+            catch (Exception)
+            {
+                // 同上：一个订阅者坏掉不影响其它订阅者。
+            }
+        }
+    }
+
+    private sealed class Subscription(Action<DanmakuMuteState> sink) : IDisposable
+    {
+        private Action<DanmakuMuteState>? _sink = sink;
+
+        public void Dispose()
+        {
+            Action<DanmakuMuteState>? target = Interlocked.Exchange(ref _sink, null);
+            if (target is null)
+                return;
+            lock (Sync)
+                Sinks.Remove(target);
+        }
+    }
+}

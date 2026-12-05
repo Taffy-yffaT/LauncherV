@@ -314,6 +314,10 @@ internal sealed class DanmakuActions : IDisposable
                 .ConfigureAwait(false);
             if (!nonceReply.Reached)
                 return Failure(DanmakuSendOutcome.Offline, nonceReply.Failure) with { Retried = retried };
+            // 站点把 /nonce 也算受保护接口（_danmaku.js:2505-2509）：被禁言时连凭证都取不到，
+            // 这里必须报「被禁言」，不能退化成「服务不可用」。
+            if (nonceReply.Status == 403 && ReadString(nonceReply.Body, "code") == "muted")
+                return MutedResult(nonceReply, "muted") with { Retried = retried };
             if (nonceReply.Status != 200)
                 return Failure(DanmakuSendOutcome.Unavailable, $"取 nonce 失败：HTTP {nonceReply.Status}", "nonce_failed")
                     with { Retried = retried };
@@ -432,9 +436,9 @@ internal sealed class DanmakuActions : IDisposable
                 return Failure(DanmakuSendOutcome.Rejected, ErrorText(reply.Body, "发送请求有误"),
                     code.Length > 0 ? code : "invalid_request");
             case 403:
-                return code == "muted"
-                    ? Failure(DanmakuSendOutcome.Muted, ErrorText(reply.Body, "已被禁言"), code)
-                    : Failure(DanmakuSendOutcome.Rejected, ErrorText(reply.Body, "这条弹幕不让发"), code);
+                return code != "muted"
+                    ? Failure(DanmakuSendOutcome.Rejected, ErrorText(reply.Body, "这条弹幕不让发"), code)
+                    : MutedResult(reply, code);
             case 409:
                 return code switch
                 {
@@ -452,7 +456,10 @@ internal sealed class DanmakuActions : IDisposable
             case 429:
                 return code == "guest_bot_daily_limit"
                     ? Failure(DanmakuSendOutcome.GuestBotUsed,
-                        ErrorText(reply.Body, "游客每天只能 @ 哦鲸鲸 一次"), code, reply.RetryAfterSeconds)
+                        ErrorText(reply.Body, "游客每天只能 @ 哦鲸鲸 一次"), code, reply.RetryAfterSeconds) with
+                    {
+                        BlockedUntil = ReadBlockedUntil(reply.Body, "resetAt"),
+                    }
                     : Failure(DanmakuSendOutcome.RateLimited,
                         ErrorText(reply.Body, "发得太快（站点限 2 条/分钟）"), code, reply.RetryAfterSeconds);
             case 503:
@@ -461,6 +468,28 @@ internal sealed class DanmakuActions : IDisposable
                 return Failure(DanmakuSendOutcome.Rejected,
                     $"{ErrorText(reply.Body, "发送失败")}（HTTP {reply.Status}）", code);
         }
+    }
+
+    /// <summary>
+    /// 403 <c>muted</c>：站点把「禁到什么时候、是不是社区投票禁的」都放在响应体里
+    /// （<c>api/_danmaku.js:584、661、2411、2509</c>：<c>{ error, code:"muted", expiresAt, source? }</c>），
+    /// 不读出来 UI 就只能干说一句「被禁言」。
+    /// </summary>
+    private DanmakuSendResult MutedResult(HttpReply reply, string code)
+    {
+        DanmakuSendResult result = Failure(DanmakuSendOutcome.Muted, ErrorText(reply.Body, "已被禁言"), code);
+        bool community = string.Equals(ReadString(reply.Body, "source"), "community", StringComparison.Ordinal);
+        DateTimeOffset? until = ReadBlockedUntil(reply.Body, "expiresAt");
+        return until is { } deadline
+            ? result with { BlockedUntil = deadline, BlockedCommunity = community }
+            : result with { BlockedPermanent = true, BlockedCommunity = community };
+    }
+
+    /// <summary>读站点的时间戳字段（<c>expiresAt</c> / <c>resetAt</c>）：认不出来就当作没给。</summary>
+    private static DateTimeOffset? ReadBlockedUntil(string body, string name)
+    {
+        string value = ReadString(body, name);
+        return DanmakuMuteState.TryParseTimestamp(value, out DateTimeOffset parsed) ? parsed : null;
     }
 
     // ---------------------------------------------------------------- 历史
@@ -1017,6 +1046,18 @@ internal sealed record DanmakuSendResult(DanmakuSendOutcome Outcome, string Deta
 
     /// <summary>服务端建议等几秒（429 的 Retry-After）。</summary>
     internal int RetryAfterSeconds { get; init; }
+
+    /// <summary>
+    /// 「到什么时候为止不能发」：403 <c>muted</c> 的 <c>expiresAt</c>，或 429
+    /// <c>guest_bot_daily_limit</c> 的 <c>resetAt</c>。UI 用它算解除时间与倒计时。
+    /// </summary>
+    internal DateTimeOffset? BlockedUntil { get; init; }
+
+    /// <summary>站点说这次禁言<b>没有</b>到期时间（<c>expiresAt:null</c>）= 永久封禁。</summary>
+    internal bool BlockedPermanent { get; init; }
+
+    /// <summary>这次禁言来自社区投票（站点 <c>source:"community"</c>），不是管理员直接封的。</summary>
+    internal bool BlockedCommunity { get; init; }
 
     /// <summary>站点发间隔限制（<c>X-Danmaku-Cooldown</c> 头，秒）。</summary>
     internal int CooldownSeconds { get; init; }
