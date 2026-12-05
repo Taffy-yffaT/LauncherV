@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "author": "LauncherV",
   "description": "把站点的实时弹幕画成盖在启动器上的一层浮层：默认收起，只在主页控制面板上方右对齐留一个「弹」按钮，点按向左展开成一条控制条（历史 / 输入框 / 发送 / 收起）；原生 Canvas + Composition 动画，不加载网页、不占主页舞台，可和画布插件同时开启。默认关闭，开启后才联网。",
-  "contractVersion": 2,
+  "contractVersion": 3,
   "defaultEnabled": false,
   "overlay": true,
   "entryAssembly": "LauncherV.Danmaku.dll",
@@ -258,6 +258,42 @@
           "en": "On by default. When signed in, send as the launcher account so the site shows your nickname and badge. Turn it off to force anonymous posting; signed-out play is always anonymous either way.",
           "ja": "既定はオン。ログイン中はランチャーのアカウントで送信し、サイトにニックネームとバッジが表示されます。オフにすると常に匿名になります（未ログインなら元から匿名）。",
           "zh-Hant": "預設開啟。已登入時用啟動器帳號的身分發言，站點會顯示你的暱稱與徽章；關掉就強制匿名（未登入本來也是匿名，不受影響）。"
+        }
+      },
+      {
+        "key": "showAvatars",
+        "type": "bool",
+        "default": true,
+        "label": "显示头像",
+        "labels": {
+          "zh-CN": "显示头像",
+          "en": "Show avatars",
+          "ja": "アバターを表示",
+          "zh-Hant": "顯示頭像"
+        }
+      },
+      {
+        "key": "showBadges",
+        "type": "bool",
+        "default": true,
+        "label": "显示徽章",
+        "labels": {
+          "zh-CN": "显示徽章",
+          "en": "Show badges",
+          "ja": "バッジを表示",
+          "zh-Hant": "顯示徽章"
+        }
+      },
+      {
+        "key": "showLikes",
+        "type": "bool",
+        "default": true,
+        "label": "显示点赞数",
+        "labels": {
+          "zh-CN": "显示点赞数",
+          "en": "Show like counts",
+          "ja": "いいね数を表示",
+          "zh-Hant": "顯示按讚數"
         }
       }
     ]

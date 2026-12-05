@@ -483,9 +483,16 @@
           插件浮层（弹幕这类盖在整窗上的东西）。层级高于主题播放层，低于不占地方；
           鼠标默认穿透，只有插件明确要点击时才打开（见 MainWindow.Overlay.cs）。
         -->
-        <Canvas x:Name="PluginOverlayHost" Grid.Row="1" Canvas.ZIndex="25"
+        <!--
+           层级 15：**低于主题播放层（20）**。开场动画/游戏加载页是全屏播放的，
+           浮层压在它上面会露出来（用户实测：开场时弹幕按钮叠在画面上）。
+           低于 20 就自然被盖住，同时仍高于主界面内容（1–9）。
+           键盘：整棵子树不参与方向键导航，否则从仓库按钮按 ↑ 会落到浮层按钮上。
+        -->
+        <Canvas x:Name="PluginOverlayHost" Grid.Row="1" Canvas.ZIndex="15"
                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                IsHitTestVisible="False" Visibility="Collapsed"
+                IsHitTestVisible="False" Visibility="Collapsed" IsTabStop="False"
+                XYFocusKeyboardNavigation="Disabled"
                 AutomationProperties.AutomationId="PluginOverlayHost" />
     </Grid>
 </Window>

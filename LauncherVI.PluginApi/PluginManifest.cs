@@ -19,8 +19,14 @@ public static class PluginContract
     /// <see cref="IPluginHost.Window"/>). The change is additive, so a v1 plugin still loads;
     /// the version is what lets a v2 plugin say "I need a newer launcher" instead of being
     /// loaded and failing on a missing type.
+    ///
+    /// v3 added <see cref="IPluginHost.Account"/>. Still additive for compilation, but the
+    /// failure mode is worse than a missing type: an old host exposes the interface *without*
+    /// that member, so a plugin compiled against v3 loads fine and then throws
+    /// <c>MissingMethodException</c> the first time it reads the property. Declaring v3 is
+    /// what turns that into a clean "this plugin needs a newer launcher".
     /// </summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     /// <summary>File name every plugin entry assembly uses, so discovery is unambiguous.</summary>
     public const string ManifestFileName = "plugin.json";

@@ -65,6 +65,9 @@ internal sealed class DanmakuStream : IDisposable
     /// </summary>
     internal event Action<DanmakuLikeCount>? LikeReceived;
 
+    /// <summary>「哦鲸鲸正在想」的中间态：pending 登记、done 撤销（站点 ai-thinking 事件）。</summary>
+    internal event Action<DanmakuThinkingState>? ThinkingChanged;
+
     internal int ReceivedCount => Volatile.Read(ref _received);
 
     internal void Start()
@@ -228,6 +231,10 @@ internal sealed class DanmakuStream : IDisposable
             {
                 RaiseLike(payload);
             }
+            else if (eventName == "ai-thinking")
+            {
+                RaiseThinking(payload);
+            }
             return false;
         }
 
@@ -260,6 +267,34 @@ internal sealed class DanmakuStream : IDisposable
     }
 
     /// <summary>处理一帧 <c>event: like</c>：站点推的是 <c>{ id, count }</c>。</summary>
+    /// <summary>解析 ai-thinking 帧：{ messageId, state: pending|done, activity.phase }。</summary>
+    private void RaiseThinking(string payload)
+    {
+        if (ThinkingChanged is not { } handler)
+            return;
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(payload);
+            JsonElement root = doc.RootElement;
+            string id = root.TryGetProperty("messageId", out var idValue) && idValue.ValueKind == JsonValueKind.String
+                ? idValue.GetString() ?? string.Empty
+                : string.Empty;
+            string state = root.TryGetProperty("state", out var stateValue) && stateValue.ValueKind == JsonValueKind.String
+                ? stateValue.GetString() ?? string.Empty
+                : string.Empty;
+            if (id.Length == 0 || state is not ("pending" or "done"))
+                return;
+            string phase = string.Empty;
+            if (root.TryGetProperty("activity", out var activity) && activity.ValueKind == JsonValueKind.Object
+                && activity.TryGetProperty("phase", out var phaseValue) && phaseValue.ValueKind == JsonValueKind.String)
+                phase = phaseValue.GetString() ?? string.Empty;
+            handler(new DanmakuThinkingState(id, state == "pending", phase));
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException)
+        {
+            _log.Info($"ai-thinking 帧解析失败：{error.Message}");
+        }
+    }
     private void RaiseLike(string payload)
     {
         Action<DanmakuLikeCount>? handler = LikeReceived;
@@ -536,4 +571,5 @@ internal sealed record DanmakuMessage(
 /// </summary>
 internal sealed record DanmakuLikeCount(string MessageId, int Count);
 
-
+/// <summary>一条「哦鲸鲸正在想」的状态：pending=开始、done=结束，phase 是六个公开相位之一。</summary>
+internal sealed record DanmakuThinkingState(string MessageId, bool Pending, string Phase);

@@ -83,7 +83,10 @@ public sealed class DanmakuPlugin : ILauncherPlugin, IOverlaySurfaceProvider, IP
             // 流只依赖"当前 URL 是什么"，配置改了下次重连就读到新值。
             _stream = new DanmakuStream(context.Log, _host.Http,
                 () => _settings?.StreamUrl ?? DanmakuSettings.DefaultStreamUrl);
-            _stream.Received += OnMessage;
+            _stream.ThinkingChanged += t => _canvas?.SetThinking(t.MessageId, t.Pending, t.Phase);
+        // 别人点的赞：只接受「比本地大」的计数（ApplyLike 内部就是这么判的）。
+        _stream.LikeReceived += l => _canvas?.ApplyLike(l.MessageId, l.Count);
+        _stream.Received += OnMessage;
 
             // 最小化：停解析、停绘制，连接留着（对应网页那边的 document.hidden）。
             _window = context.Window;
