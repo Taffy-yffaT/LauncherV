@@ -71,6 +71,21 @@ internal sealed class DanmakuCanvas : IDisposable
     private const int PendingLimit = 8;
     private const double HitPadding = 2;
 
+    /// <summary>「谁说了什么」缓存多少条：引用行要写「昵称：正文」，而 replyTo 只有一个 id。</summary>
+    private const int SeenLimit = 240;
+
+    /// <summary>飘心时长（站点 <c>assets/danmaku.js:1444</c> 的 730ms）。</summary>
+    private const double SparkMs = 730;
+
+    /// <summary>点过赞的气泡至少还要飞这么久（站点 LIKE_GRACE_MS，减速时兜住这个下限）。</summary>
+    private const double LikeGraceMs = 1200;
+
+    /// <summary>
+    /// 「思考中」多久没收到 <c>done</c> 就自己撤（站点靠服务端发 done；我们这边防的是漏帧，
+    /// 到点撤掉总比永远挂着一个「思考中」好）。
+    /// </summary>
+    private const double ThinkingTimeoutMs = 180;
+
     private const double HorizontalGap = 36;
     private const double LaneGap = 6;
 
@@ -85,12 +100,57 @@ internal sealed class DanmakuCanvas : IDisposable
     /// <summary>设置项：爆发特效（扇开 + 缩放脉冲），默认开。</summary>
     internal const string EffectsSettingKey = "effects";
 
-    private readonly Canvas _root = new() { IsHitTestVisible = false };
+    /// <summary>设置项：显示头像（成员 / 哦鲸鲸），默认开。</summary>
+    internal const string AvatarSettingKey = "showAvatars";
+
+    /// <summary>设置项：显示徽章（站长 / 管理 / 纪委 / 共创 / 星探 / 罪都 / AI 纪委），默认开。</summary>
+    internal const string BadgeSettingKey = "showBadges";
+
+    /// <summary>设置项：显示点赞数 <c>♥ 12</c>，默认开。</summary>
+    internal const string LikesSettingKey = "showLikes";
+
+    /// <summary>
+    /// 画布根。**故意没有背景**：Canvas 不设 Background 就不参与命中测试，空白处照样点得到下面的主页；
+    /// 于是只有芯片自己（有底有边）接得到指针 —— 这就是站点
+    /// 「<c>.danmaku-layer { pointer-events:none }</c> ＋ <c>.danmaku-chip[data-likeable] { pointer-events:auto }</c>」
+    /// 那套（<c>assets/danmaku.css:670、715-721</c>）。
+    /// </summary>
+    private readonly Canvas _root = new();
+
+    /// <summary>飘心层：3 颗心上浮，压在所有芯片上面（站点 <c>.danmaku-like-spark { z-index: 2 }</c>）。</summary>
+    private readonly Canvas _sparks = new() { IsHitTestVisible = false };
+
     private readonly IOverlayContext _context;
     private readonly DanmakuSettings _settings;
     private readonly DispatcherQueue? _dispatcher;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly List<Flight> _riding = [];
+
+    /// <summary>还在飞的飘心，时间到了在回收扫描里摘掉（不另开定时器）。</summary>
+    private readonly List<(FrameworkElement Element, double RemoveAt)> _sparkList = [];
+
+    /// <summary>
+    /// 「这条弹幕说了什么」的短期缓存：引用行要写「昵称：正文」（<c>assets/danmaku-quote.js:64</c>），
+    /// 而 <c>replyTo</c> 只给了被引那条的 id。缓存最近 240 条，查不到就退化成站点那句「原弹幕不可用」。
+    /// </summary>
+    private readonly Dictionary<string, (string Nickname, string Text)> _seen =
+        new(StringComparer.Ordinal);
+
+    private readonly Queue<string> _seenOrder = new();
+
+    /// <summary>
+    /// 正在「哦鲸鲸思考中」的提问 id →（徽章文案, 登记时刻）。
+    /// <c>ai-thinking</c> 的 <c>pending</c> 进、<c>done</c> 出，收到 AI 回复本身也出（站点 <c>finishThinking</c>，
+    /// <c>assets/danmaku.js:586-598</c>）。
+    /// </summary>
+    private readonly Dictionary<string, (string Text, double StartedAt)> _thinking =
+        new(StringComparer.Ordinal);
+
+    /// <summary>在屏的「思考中」徽章（淡出结束要收起、飞走了要摘）。</summary>
+    private readonly List<DanmakuChip.ThinkingBadge> _thinkingBadges = [];
+
+    /// <summary>上一次按秒刷新「思考中」文案的时刻。</summary>
+    private double _thinkingPaintAt;
 
     /// <summary>滚动模式：每条轨道最早能进下一条的时刻（秒）。</summary>
     private readonly List<double> _laneFreeAt = [];
@@ -122,6 +182,9 @@ internal sealed class DanmakuCanvas : IDisposable
 
     private MotionMode _motion = MotionMode.Up;
     private bool _effects = true;
+    private bool _showAvatars = true;
+    private bool _showBadges = true;
+    private bool _showLikes = true;
     private int _fanSign = -1;
     private double _lastArrival = double.NegativeInfinity;
     private double _burstUntil;
@@ -149,6 +212,7 @@ internal sealed class DanmakuCanvas : IDisposable
     private sealed record Flight(
         FrameworkElement Element,
         DanmakuMessage Message,
+        DanmakuChip.ChipVisual Visual,
         double Left,
         double Top,
         double OffsetX,
@@ -183,6 +247,8 @@ internal sealed class DanmakuCanvas : IDisposable
         _height = Math.Max(0, context.Height);
         _root.Width = _width;
         _root.Height = _height;
+        _root.Children.Add(_sparks);
+        Canvas.SetZIndex(_sparks, 100);
 
         ReadMotionSettings();
         RebuildLanes();
@@ -203,9 +269,17 @@ internal sealed class DanmakuCanvas : IDisposable
         LogPalette();
         _context.Log.Info($"动效：{DescribeMotion()} · 在屏上限 {MaxOnScreen} 条 · " +
                           $"爆发特效 {(_effects ? "开" : "关")}（{BurstIntervalMs:0}ms 内连续来弹幕 → {BurstHoldMs:0}ms 窗口，最多 {MaxPulses} 个脉冲同时）");
+        _context.Log.Info($"芯片分段：头像 {(_showAvatars ? "开" : "关")} · 徽章 {(_showBadges ? "开" : "关")} · " +
+                          $"点赞数 {(_showLikes ? "开" : "关")} · 点击方式 = 芯片自己收（层不透传点击，空白处照旧点得到主页）");
     }
 
     internal FrameworkElement Root => _root;
+
+    /// <summary>
+    /// 一条芯片被单击（站点：点整条气泡就点赞，不是点数字 —— <c>assets/danmaku.js:3616-3621</c>）。
+    /// 画布只报「哪条被点了」，请求与结果由外壳去办，办完调 <see cref="ApplyLike"/> 把计数和反馈补上。
+    /// </summary>
+    internal event EventHandler<DanmakuMessage>? BubbleTapped;
 
     /// <summary>后台线程调用：投递到 UI 线程再画。</summary>
     internal void Submit(DanmakuMessage message)
@@ -216,6 +290,13 @@ internal sealed class DanmakuCanvas : IDisposable
             {
                 try
                 {
+                    NoteSeen(message);
+                    // 站点：AI 回复本身也结束「思考中」（assets/danmaku.js:586-598 的 finishThinking）。
+                    if (message.IsAiReply && message.ReplyTo.Length > 0 && _thinking.ContainsKey(message.ReplyTo))
+                    {
+                        _context.Log.Info($"思考中：{message.ReplyTo} 收到哦鲸鲸的回复 → 结束");
+                        SetThinking(message.ReplyTo, false);
+                    }
                     Add(message);
                 }
                 catch (Exception error)
@@ -321,6 +402,9 @@ internal sealed class DanmakuCanvas : IDisposable
             _ => MotionMode.Up,
         };
         _effects = _context.Settings.GetFlag(EffectsSettingKey, true);
+        _showAvatars = _context.Settings.GetFlag(AvatarSettingKey, true);
+        _showBadges = _context.Settings.GetFlag(BadgeSettingKey, true);
+        _showLikes = _context.Settings.GetFlag(LikesSettingKey, true);
     }
 
     private string DescribeMotion() => _motion switch
@@ -469,7 +553,9 @@ internal sealed class DanmakuCanvas : IDisposable
 
         if (_rendered <= 12 || _rendered % 10 == 0)
         {
+            string parts = _riding.Count > 0 ? _riding[^1].Visual.Describe() : "（未落屏）";
             _context.Log.Info($"渲染 {_rendered} 条弹幕 · 在屏 {_riding.Count} 条 · " +
+                              $"chip 段 {parts} · " +
                               $"{DanmakuColors.Describe(palette, SurfaceAlpha(palette), BorderAlpha(palette))} · " +
                               $"「{Clip(message.Text)}」");
         }
@@ -533,7 +619,8 @@ internal sealed class DanmakuCanvas : IDisposable
         if (burst)
             Pulse(visual, chip.Width, chip.Height);
 
-        Commit(chip.Chip, message, left, top, 0, 0, dx, -travel, now, duration, chip.Width, chip.Height);
+        Commit(chip.Chip, message, chip.Visual, left, top, 0, 0, dx, -travel, now, duration,
+            chip.Width, chip.Height);
 
         double velocity = Math.Max(1, band.Height / (RisingMs / 1000.0) * speedScale);
         _columnFreeAt[column] = now + (chip.Height + (burst ? BurstGap : ChipGap)) / velocity;
@@ -563,7 +650,7 @@ internal sealed class DanmakuCanvas : IDisposable
         AnimateLinear(visual, "Offset.X", _width, -chip.Width, duration);
         AnimateOpacity(visual, duration, fadeIn: false);
 
-        Commit(chip.Chip, message, 0, top, _width, 0, -chip.Width - _width, 0, now, duration,
+        Commit(chip.Chip, message, chip.Visual, 0, top, _width, 0, -chip.Width - _width, 0, now, duration,
             chip.Width, chip.Height);
 
         _laneFreeAt[lane] = now + (chip.Width + HorizontalGap) / speed;
@@ -598,8 +685,8 @@ internal sealed class DanmakuCanvas : IDisposable
         fade.Duration = TimeSpan.FromSeconds(duration);
         visual.StartAnimation("Opacity", fade);
 
-        Commit(chip.Chip, message, band.Right - ChipEdge - chip.Width, band.Bottom - chip.Height - ChipEdge,
-            0, 0, 0, 0, now, duration, chip.Width, chip.Height);
+        Commit(chip.Chip, message, chip.Visual, band.Right - ChipEdge - chip.Width,
+            band.Bottom - chip.Height - ChipEdge, 0, 0, 0, 0, now, duration, chip.Width, chip.Height);
         return true;
     }
 
@@ -628,48 +715,79 @@ internal sealed class DanmakuCanvas : IDisposable
 
     // —— 气泡 ——
 
-    private (FrameworkElement Chip, double Width, double Height)? Build(
+    /// <summary>
+    /// 画一条芯片。结构全在 <see cref="DanmakuChip"/>（单列多行网格：头行 → 引用行 → 正文 →（AI）链接行），
+    /// 这里只负责「给度量、量尺寸」：画布要拿宽高去排轨道，命中测试也用它。
+    /// </summary>
+    private (FrameworkElement Chip, double Width, double Height, DanmakuChip.ChipVisual Visual)? Build(
         DanmakuMessage message, DanmakuPalette palette, double maxWidth, bool wrap)
     {
-        var text = new TextBlock
+        DanmakuChip.ChipVisual visual;
+        try
         {
-            FontSize = _settings.FontSize,
-            FontWeight = FontWeights.Normal,
-            TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(palette.Ink),
-            IsTextSelectionEnabled = false,
-        };
-
-        // 管理公告在站点上没有昵称头（chip 不建 head）。
-        if (message.Nickname.Length > 0 && !message.IsModeration)
-        {
-            text.Inlines.Add(new Run
-            {
-                Text = message.Nickname + " ",
-                // 站点里昵称跟着整体 ink 走；这里用主色，是为了让「谁发的」一眼可分：
-                // 同一族的底 + 边不变，昵称更亮一档。见报告「与站点不同的地方」。
-                Foreground = new SolidColorBrush(palette.Accent),
-                FontWeight = FontWeights.SemiBold,
-            });
+            visual = DanmakuChip.Build(message, palette, StyleFor(palette), maxWidth, wrap, ResolveQuote(message));
         }
-        text.Inlines.Add(new Run { Text = message.Text });
-
-        var chip = new Border
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException)
         {
-            Background = new SolidColorBrush(WithAlpha(palette.Surface, SurfaceAlpha(palette))),
-            BorderBrush = new SolidColorBrush(WithAlpha(palette.Border, BorderAlpha(palette))),
-            BorderThickness = new Thickness(1),
-            CornerRadius = ChipCornerRadius(),
-            Padding = new Thickness(10, 4, 10, 4),
-            Child = text,
-            MaxWidth = maxWidth,
-        };
+            // 一条画不出来不该影响后面的（例如异常长的引用文字撞上布局上限）。
+            _context.Log.Warn($"芯片绘制失败（{error.GetType().Name}）：{Clip(message.Text)}");
+            return null;
+        }
 
+        var chip = (FrameworkElement)visual.Root;
+        // 这条还在「哦鲸鲸思考中」:建的时候就把那一行亮起来（pending 早于气泡进屏的情况）。
+        if (_thinking.TryGetValue(message.Id, out (string Text, double StartedAt) thinking))
+            visual.SetThinking(true, thinking.Text);
         chip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double width = Math.Ceiling(chip.DesiredSize.Width);
         double height = Math.Ceiling(chip.DesiredSize.Height);
-        return width <= 0 || height <= 0 ? null : (chip, width, height);
+        return width <= 0 || height <= 0 ? null : (chip, width, height, visual);
+    }
+
+    /// <summary>把设置与配色翻成芯片度量（字号、三个开关、底色边色、站点来源、日志出口）。</summary>
+    private DanmakuChip.ChipStyle StyleFor(DanmakuPalette palette) => new()
+    {
+        FontSize = _settings.FontSize,
+        Surface = WithAlpha(palette.Surface, SurfaceAlpha(palette)),
+        Border = WithAlpha(palette.Border, BorderAlpha(palette)),
+        ShowAvatars = _showAvatars,
+        ShowBadges = _showBadges,
+        ShowLikes = _showLikes,
+        SquareCorners = SquareCorners(),
+        Origin = Origin(),
+        Note = note => _context.Log.Info(note),
+    };
+
+    /// <summary>站点来源（<c>https://host/</c>）：换镜像时 AI 头像跟着换，不会还去官方站拿图。</summary>
+    private string Origin() =>
+        Uri.TryCreate(_settings.StreamUrl, UriKind.Absolute, out Uri? parsed)
+            ? parsed.GetLeftPart(UriPartial.Authority) + "/"
+            : string.Empty;
+
+    /// <summary>
+    /// 引用行文字：<c>昵称：正文</c>（<c>assets/danmaku-quote.js:64</c>）。
+    /// 我们在 <see cref="_seen"/> 里存了最近 240 条，查得到就写真的；查不到就用站点那句兜底
+    /// （<c>assets/danmaku-quote.js:47</c>）。
+    /// </summary>
+    private string ResolveQuote(DanmakuMessage message)
+    {
+        if (message.ReplyTo.Length == 0)
+            return string.Empty;
+        return _seen.TryGetValue(message.ReplyTo, out (string Nickname, string Text) origin)
+            ? $"{origin.Nickname}：{origin.Text}"
+            : "引用回复（原弹幕不可用）";
+    }
+
+    /// <summary>记住「谁说了什么」，供后面的引用行查原文。UI 线程调用。</summary>
+    private void NoteSeen(DanmakuMessage message)
+    {
+        if (message.Id.Length == 0 || _seen.ContainsKey(message.Id))
+            return;
+
+        _seen[message.Id] = (DanmakuChip.DisplayName(message), message.Text);
+        _seenOrder.Enqueue(message.Id);
+        while (_seenOrder.Count > SeenLimit)
+            _seen.Remove(_seenOrder.Dequeue());
     }
 
     /// <summary>
@@ -686,26 +804,348 @@ internal sealed class DanmakuCanvas : IDisposable
         Windows.UI.Color.FromArgb(alpha, color.R, color.G, color.B);
 
     /// <summary>
-    /// 气泡圆角跟着窗口风格：Win10 档外壳把 <c>ControlCornerRadius</c> 写成 0，这里就必须
+    /// 圆角跟着窗口风格：Win10 档外壳把 <c>ControlCornerRadius</c> 写成 0，这里就必须
     /// 是直角（和宿主 LauncherCornerStyle 同一个判据，只是插件拿不到那个 internal 类型）。
     /// </summary>
-    private static CornerRadius ChipCornerRadius()
-    {
-        if (Application.Current.Resources.TryGetValue("ControlCornerRadius", out object? value) &&
-            value is CornerRadius radius && radius.TopLeft <= 0)
-            return new CornerRadius(0);
-        return new CornerRadius(8);
-    }
+    private static bool SquareCorners() =>
+        Application.Current.Resources.TryGetValue("ControlCornerRadius", out object? value) &&
+        value is CornerRadius radius && radius.TopLeft <= 0;
 
-    private void Commit(FrameworkElement element, DanmakuMessage message, double left, double top,
-        double offsetX, double offsetY, double dx, double dy, double startAt, double duration,
-        double width, double height)
+    private void Commit(FrameworkElement element, DanmakuMessage message, DanmakuChip.ChipVisual visual,
+        double left, double top, double offsetX, double offsetY, double dx, double dy, double startAt,
+        double duration, double width, double height)
     {
         Canvas.SetLeft(element, left);
         Canvas.SetTop(element, top);
+        // 站点：新气泡在上（z-index:1），被点过而减速的那条降到 0，后来的从它身上过去。
+        Canvas.SetZIndex(element, 1);
+        if (visual.Likeable)
+        {
+            // 站点「点整条气泡 = 点赞」就是靠芯片自己收 click（assets/danmaku.js:3616-3621）。
+            element.Tag = message;
+            element.Tapped += OnChipTapped;
+        }
+
         _root.Children.Add(element);
-        _riding.Add(new Flight(element, message, left, top, offsetX, offsetY, dx, dy, startAt, duration,
-            width, height));
+        _riding.Add(new Flight(element, message, visual, left, top, offsetX, offsetY, dx, dy, startAt,
+            duration, width, height));
+    }
+
+    /// <summary>
+    /// 芯片被单击：这条就是「命中了」——先记一行日志（把 chip 每一段在不在、点位与矩形命中是否一致都写上），
+    /// 再交给外壳去点赞。外壳拿到结果后调 <see cref="ApplyLike"/>，数字、粉色、减速、飘心一次补上。
+    /// </summary>
+    private void OnChipTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs args)
+    {
+        args.Handled = true;
+        if (_disposed || sender is not FrameworkElement element || element.Tag is not DanmakuMessage message)
+            return;
+
+        string point;
+        try
+        {
+            // 同一次点击用「矩形命中」再算一遍：两条路给出同一条，就说明坐标换算与几何都对得上。
+            Point inBoard = args.GetPosition(_root);
+            DanmakuMessage? byRect = HitTest(inBoard);
+            point = string.Format(CultureInfo.InvariantCulture,
+                "点位复核 ({0:0},{1:0}) 矩形命中 {2}",
+                inBoard.X, inBoard.Y,
+                byRect is null ? "无" : byRect.Id == message.Id ? "同一条" : byRect.Id);
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException)
+        {
+            point = $"点位复核失败：{error.GetType().Name}";
+        }
+
+        TapBubble(message, point);
+    }
+
+    /// <summary>点中了一条：先记一行日志（哪条、chip 段、点位是否与矩形命中一致），再交给外壳去点赞。</summary>
+    private void TapBubble(DanmakuMessage message, string point)
+    {
+        _context.Log.Info($"气泡点击：命中 {message.Id} · chip 段 {Describe(message.Id)} · {point}");
+        try
+        {
+            BubbleTapped?.Invoke(this, message);
+        }
+        catch (Exception error)
+        {
+            // 订阅方（外壳）抛错不能顺着输入事件走。
+            _context.Log.Error("气泡点击处理失败", error);
+        }
+    }
+
+
+    // —— 点赞反馈（站点 danmaku.js:1374-1447）——
+
+    /// <summary>
+    /// 点赞回来了：把在屏的那条芯片补上反馈 —— 数字 +1（或服务端计数）、变粉、气泡减速、3 颗心上浮。
+    /// 站点顺序是「先飘心、再改数字、再减速」（<c>assets/danmaku.js:1453-1460</c>）。
+    /// </summary>
+    /// <returns>补了几条（同一条弹幕在屏只可能一条，重复出现时一并改）。</returns>
+    internal int ApplyLike(string messageId, int serverCount)
+    {
+        if (_disposed)
+            return 0;
+
+        int applied = 0;
+        double now = _clock.Elapsed.TotalSeconds;
+        for (int index = _riding.Count - 1; index >= 0; index--)
+        {
+            Flight flight = _riding[index];
+            if (!string.Equals(flight.Message.Id, messageId, StringComparison.Ordinal))
+                continue;
+
+            int before = Math.Max(0, flight.Visual.Likes);
+            int after = serverCount > 0 ? serverCount : before + 1;
+            SpawnHearts(flight, now);
+            flight.Visual.UpdateLike(after, liked: true);
+            string slowing = SlowFlight(flight, index, before, after, now);
+            applied++;
+            _context.Log.Info($"点赞反馈：{messageId} 计数 {before} → {after}" +
+                              $"（99+ 封顶）· 变粉 #FF7294 · {slowing} · 3 颗心 730ms 上浮 42px");
+        }
+
+        if (applied == 0)
+            _context.Log.Info($"点赞反馈：{messageId} 已经飞走了，只改到历史面板那边的计数");
+        return applied;
+    }
+
+    /// <summary>
+    /// 站点 <c>reactionSpeed = .30 + .70/(1+.5·count)</c>：每点一次就更慢一点，人多时增量递减
+    /// （<c>assets/danmaku.js:1401-1404</c>）。<c>slowFlight</c> 把它换算成「剩余行程按比例拉长」
+    /// （<c>assets/danmaku.js:1419-1425</c>），这里做同一件事：从当前进度重开一段更长的关键帧。
+    /// </summary>
+    private string SlowFlight(Flight flight, int index, int before, int after, double now)
+    {
+        double remaining = flight.FinishAt - now;
+        if (remaining <= 0.02)
+            return "剩余行程太短，不减速";
+
+        double progress = flight.ProgressAt(now);
+        double scale = ReactionSpeed(before) / ReactionSpeed(Math.Max(1, after));
+        // 至少要留住「淡出 + 一点余量」的时间，否则会瞬间消失（站点同一条处理）。
+        scale = Math.Max(scale, (LikeGraceMs + FadeOutMs) / 1000.0 / remaining);
+        double duration = remaining * scale;
+
+        Visual visual = ElementCompositionPreview.GetElementVisual(flight.Element);
+        visual.StopAnimation("Offset.X");
+        visual.StopAnimation("Offset.Y");
+        visual.StopAnimation("Opacity");
+
+        // 从「此刻实际位置」接着飞，而不是从起点重来。
+        double currentX = flight.OffsetX + flight.Dx * progress;
+        double currentY = flight.OffsetY + flight.Dy * progress;
+        visual.Offset = new Vector3((float)currentX, (float)currentY, 0);
+        double restX = flight.Dx * (1 - progress);
+        double restY = flight.Dy * (1 - progress);
+        AnimateLinear(visual, "Offset.X", currentX, currentX + restX, duration);
+        AnimateLinear(visual, "Offset.Y", currentY, currentY + restY, duration);
+        AnimateOpacity(visual, duration, fadeIn: false);
+
+        // 站点把减速的那条降到 z-index:0，后面的新气泡从它身上过去（assets/danmaku.css:1689-1691）。
+        Canvas.SetZIndex(flight.Element, 0);
+        _riding[index] = new Flight(flight.Element, flight.Message, flight.Visual, flight.Left, flight.Top,
+            currentX, currentY, restX, restY, now, duration, flight.Width, flight.Height);
+
+        return string.Format(CultureInfo.InvariantCulture,
+            "气泡减速 ×{0:0.00}（剩余 {1:0.0}s → {2:0.0}s）", scale, remaining, duration);
+    }
+
+    /// <summary>站点 <c>reactionSpeed()</c>，逐字抄。</summary>
+    private static double ReactionSpeed(double count) => 0.30 + 0.70 / (1 + 0.5 * count);
+
+    /// <summary>
+    /// 3 颗心上浮：左右漂 −18 / +1 / +20、上浮 42px、730ms、错开 45ms、透明度 0→1→0
+    /// （<c>assets/danmaku.js:1426-1447</c>）。
+    /// </summary>
+    private void SpawnHearts(Flight flight, double now)
+    {
+        Rect rect = flight.RectAt(now);
+        double zoom = _settings.FontSize / 15.0;
+        double centreX = rect.X + rect.Width / 2;
+        double top = rect.Y;
+
+        double[] drifts = [-18 * zoom, 1 * zoom, 20 * zoom];
+        for (int index = 0; index < drifts.Length; index++)
+        {
+            var heart = new TextBlock
+            {
+                Text = "♥",
+                FontSize = 14 * zoom,
+                FontFamily = new FontFamily("Segoe UI Symbol, Segoe UI"),
+                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x6D, 0x97)),
+                IsHitTestVisible = false,
+            };
+            Canvas.SetLeft(heart, centreX + drifts[index] / 3);
+            Canvas.SetTop(heart, top);
+            Canvas.SetZIndex(heart, 101);
+            _sparks.Children.Add(heart);
+
+            Visual visual = ElementCompositionPreview.GetElementVisual(heart);
+            visual.CenterPoint = new Vector3((float)(7 * zoom), (float)(7 * zoom), 0);
+
+            var drift = visual.Compositor.CreateVector3KeyFrameAnimation();
+            drift.InsertKeyFrame(0f, new Vector3(0f, 0f, 1f));
+            drift.InsertKeyFrame(0.24f, new Vector3((float)(drifts[index] / 3), (float)(-12 * zoom), 1f));
+            drift.InsertKeyFrame(1f, new Vector3((float)drifts[index], (float)(-42 * zoom), 1f));
+            drift.Duration = TimeSpan.FromMilliseconds(SparkMs);
+            drift.DelayTime = TimeSpan.FromMilliseconds(index * 45);
+            visual.StartAnimation("Offset", drift);
+
+            var pop = visual.Compositor.CreateVector3KeyFrameAnimation();
+            pop.InsertKeyFrame(0f, new Vector3(0.55f, 0.55f, 1f));
+            pop.InsertKeyFrame(0.24f, new Vector3(1f, 1f, 1f));
+            pop.InsertKeyFrame(1f, new Vector3(0.7f, 0.7f, 1f));
+            pop.Duration = TimeSpan.FromMilliseconds(SparkMs);
+            pop.DelayTime = TimeSpan.FromMilliseconds(index * 45);
+            visual.StartAnimation("Scale", pop);
+
+            var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0f, 0f);
+            fade.InsertKeyFrame(0.24f, 1f);
+            fade.InsertKeyFrame(1f, 0f);
+            fade.Duration = TimeSpan.FromMilliseconds(SparkMs);
+            fade.DelayTime = TimeSpan.FromMilliseconds(index * 45);
+            visual.StartAnimation("Opacity", fade);
+
+            _sparkList.Add((heart, now + (SparkMs + index * 45) / 1000.0 + 0.4));
+        }
+    }
+
+    // —— AI 思考中（站点 ai-thinking，assets/danmaku.js:498-604）——
+
+    /// <summary>
+    /// <c>ai-thinking</c> 的 <c>pending</c> / <c>done</c>：把「鲸尾帧动画 + 哦鲸鲸思考中…」挂到那条<b>提问</b>的
+    /// chip 上（正文下面一行），回复到了就撤掉。请求发起时它可能已经飞走 —— 那就记着，等它下次落屏再画。
+    /// </summary>
+    /// <param name="phase">
+    /// 公开相位，只有 <c>waiting / thinking / writing / retry / tool / skill</c> 六个
+    /// （<c>api/_danmaku.js:91</c>）。给了就用细一档的文案，没给就是「哦鲸鲸思考中…」。
+    /// </param>
+    internal void SetThinking(string messageId, bool pending, string? phase = null)
+    {
+        if (_disposed || messageId.Length == 0)
+            return;
+
+        double now = _clock.Elapsed.TotalSeconds;
+        string text = ThinkingTextFor(phase);
+        if (pending)
+            _thinking[messageId] = (text, now);
+        else
+            _thinking.Remove(messageId);
+
+        int touched = 0;
+        int framesPlayed = 0;
+        for (int index = _riding.Count - 1; index >= 0; index--)
+        {
+            Flight flight = _riding[index];
+            if (!string.Equals(flight.Message.Id, messageId, StringComparison.Ordinal))
+                continue;
+            int played = flight.Visual.Thinking?.CurrentFrame ?? 0;
+            if (played > framesPlayed)
+                framesPlayed = played;
+            flight.Visual.SetThinking(pending, text);
+            if (pending && flight.Visual.Thinking is { } badge)
+                RememberBadge(badge);
+            touched++;
+        }
+
+        _context.Log.Info($"思考中：{messageId} → {(pending ? $"开（{text}）" : "关")}" +
+                          (touched > 0
+                              ? $"（改了 {touched} 条在屏芯片，鲸尾帧 {DanmakuChip.ThinkingBadge.FrameTotal} 张" +
+                                (pending ? string.Empty : $"，停在线上第 {framesPlayed + 1} 帧") + "）"
+                              : "（这条已经飞走了，只记状态）"));
+    }
+
+    private void RememberBadge(DanmakuChip.ThinkingBadge badge)
+    {
+        if (!_thinkingBadges.Contains(badge))
+            _thinkingBadges.Add(badge);
+    }
+
+    /// <summary>
+    /// 徽章文案：给了相位就用站点那张表里的中文（<c>assets/danmaku-activity.js:16-27</c> 的 <c>LABELS</c>），
+    /// 没给就是兜底的「哦鲸鲸思考中…」。站点徽章态只显示 <c>label</c>、不显示多行文案（<c>danmaku.js:529</c>）。
+    /// </summary>
+    private static string ThinkingTextFor(string? phase)
+    {
+        string label = phase?.Trim().ToLowerInvariant() switch
+        {
+            "waiting" => "等待回复",
+            "thinking" => "思考中",
+            "writing" => "输出中",
+            "retry" => "等待重试",
+            "tool" => "调用工具中",
+            "skill" => "查看技能",
+            "compaction" => "压缩上下文",
+            _ => string.Empty,
+        };
+        return label.Length == 0 ? DanmakuChip.ThinkingText : $"哦鲸鲸{label}…";
+    }
+
+    /// <summary>
+    /// 每秒刷新一次（站点 <c>syncThinkingClock</c> 的 1000ms 间隔 + <c>paintThinkingSource</c>，
+    /// <c>assets/danmaku.js:572-584</c>）：相位变了文案跟着变，超时没回就自己撤。
+    /// </summary>
+    private void RefreshThinkingChips(double now)
+    {
+        if (_thinking.Count == 0)
+            return;
+
+        if (now - _thinkingPaintAt < 1.0)
+            return;
+        _thinkingPaintAt = now;
+
+        foreach ((string id, (string Text, double StartedAt) state) in _thinking.ToArray())
+        {
+            if (now - state.StartedAt > ThinkingTimeoutMs)
+            {
+                _context.Log.Info($"思考中：{id} 超过 {ThinkingTimeoutMs:0}s 没有 done，自动撤掉");
+                SetThinking(id, false);
+                continue;
+            }
+
+            for (int index = _riding.Count - 1; index >= 0; index--)
+            {
+                Flight flight = _riding[index];
+                if (string.Equals(flight.Message.Id, id, StringComparison.Ordinal))
+                    flight.Visual.RepaintThinking(state.Text);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 徽章的进出场收尾：淡出 180ms 结束后真正收起；芯片飞走了就把这条从账上划掉。
+    /// 跟着 500ms 的回收扫描走，不为它另开定时器。
+    /// </summary>
+    private void SweepThinkingBadges()
+    {
+        for (int index = _thinkingBadges.Count - 1; index >= 0; index--)
+        {
+            DanmakuChip.ThinkingBadge badge = _thinkingBadges[index];
+            if (badge.Root.Parent is null)
+            {
+                // 芯片已经被回收：帧表已经在 Hide 里停过，直接出账。
+                _thinkingBadges.RemoveAt(index);
+                continue;
+            }
+            if (!badge.CanCollapse)
+                continue;
+            badge.Collapse();
+            _thinkingBadges.RemoveAt(index);
+        }
+    }
+
+    /// <summary>芯片段的中文描述（日志里那条「头行/徽章/点赞有没有」）。</summary>
+    private string Describe(string messageId)
+    {
+        for (int index = _riding.Count - 1; index >= 0; index--)
+        {
+            if (string.Equals(_riding[index].Message.Id, messageId, StringComparison.Ordinal))
+                return _riding[index].Visual.Describe();
+        }
+        return "（已飞走）";
     }
 
     // —— 动画（只在合成线程上跑）——
@@ -791,6 +1231,7 @@ internal sealed class DanmakuCanvas : IDisposable
         double now = _clock.Elapsed.TotalSeconds;
         NoteSweepHealth(now);
         PrunePulses(now);
+        PruneSparks(now);
         NoteBurstTransition(now);
 
         if (_riding.Count == 0)
@@ -826,6 +1267,30 @@ internal sealed class DanmakuCanvas : IDisposable
         {
             if (_pulseUntil[index] <= now)
                 _pulseUntil.RemoveAt(index);
+        }
+    }
+
+    /// <summary>飘心飞完就摘掉：跟着 500ms 的回收扫描走，不另开定时器。</summary>
+    private void PruneSparks(double now)
+    {
+        for (int index = _sparkList.Count - 1; index >= 0; index--)
+        {
+            if (_sparkList[index].RemoveAt > now)
+                continue;
+
+            try
+            {
+                Visual visual = ElementCompositionPreview.GetElementVisual(_sparkList[index].Element);
+                visual.StopAnimation("Offset");
+                visual.StopAnimation("Scale");
+                visual.StopAnimation("Opacity");
+                _sparks.Children.Remove(_sparkList[index].Element);
+            }
+            catch (Exception error) when (error is InvalidOperationException or ArgumentException)
+            {
+                // 已经跟着外壳一起摘掉了。
+            }
+            _sparkList.RemoveAt(index);
         }
     }
 
@@ -897,6 +1362,9 @@ internal sealed class DanmakuCanvas : IDisposable
         foreach (Flight flight in _riding)
             Detach(flight);
         _riding.Clear();
+        _sparkList.Clear();
+        _sparks.Children.Clear();
+        _thinkingBadges.Clear();
         for (int index = 0; index < _laneFreeAt.Count; index++)
             _laneFreeAt[index] = 0;
         for (int index = 0; index < _columnFreeAt.Count; index++)

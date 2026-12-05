@@ -89,8 +89,12 @@ internal sealed class DanmakuOverlay : IDisposable
 
     private readonly Canvas _root = new();
 
-    /// <summary>裁剪窗口：不带背景，因此除了控制条之外整块浮层都不吃鼠标。</summary>
-    private readonly Canvas _boardWindow = new() { IsHitTestVisible = false };
+    /// <summary>
+    /// 裁剪窗口（弹幕带）。<b>可命中</b>：里面的芯片自己有底有边，所以「点气泡」由芯片收，
+    /// 空白处（Canvas 没有背景）照旧穿透到主页 —— 和站点
+    /// 「<c>.danmaku-layer { pointer-events:none }</c> ＋ <c>.danmaku-chip[data-likeable] { pointer-events:auto }</c>」同构。
+    /// </summary>
+    private readonly Canvas _boardWindow = new();
 
     /// <summary>控制条整块：左→右依次是 历史 / 输入框 / 发送 / 收起，右缘固定。</summary>
     private readonly Border _dock = new();
@@ -105,16 +109,6 @@ internal sealed class DanmakuOverlay : IDisposable
 
     private readonly TranslateTransform _boardShift = new();
 
-    /// <summary>
-    /// 展开时盖在弹幕区上的透明命中层。画布本身是 IsHitTestVisible=false（不挡主页的前提），
-    /// 所以"点在哪条弹幕上"只能靠这一层收点击，再问画布要命中结果。
-    /// </summary>
-    private readonly Border _tapLayer = new()
-    {
-        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-        IsHitTestVisible = false,
-    };
-
     private readonly CancellationTokenSource _lifetime = new();
 
     private DispatcherQueueTimer? _mentionDebounce;
@@ -128,11 +122,21 @@ internal sealed class DanmakuOverlay : IDisposable
     private bool _disposed;
 
     private Flyout? _historyFlyout;
-    private Flyout? _mentionFlyout;
+    private ScrollViewer? _historyScroll;
     private StackPanel? _historyList;
     private TextBlock? _historyStatus;
+
+    /// <summary>@ 候选弹框（不是 Flyout：Flyout 会抢焦点，↑↓/Enter 就到不了输入框）。</summary>
+    private Popup? _mentionPopup;
+
     private StackPanel? _mentionList;
+    private readonly List<Border> _mentionRows = [];
+    private List<DanmakuMention> _mentionEntries = [];
+    private int _mentionIndex = -1;
     private readonly List<int> _pendingMentions = [];
+
+    /// <summary>历史面板里每条的芯片（点行内任意位置点赞后要就地改数字），按消息 id 查。</summary>
+    private readonly Dictionary<string, DanmakuChip.ChipVisual> _historyVisuals = new(StringComparer.Ordinal);
 
     internal DanmakuOverlay(IOverlayContext context, DanmakuCanvas board, DanmakuActions actions)
     {
@@ -149,9 +153,11 @@ internal sealed class DanmakuOverlay : IDisposable
         // 根节点故意不设 Background：Canvas 没有背景就不参与命中测试，空白处的点击会
         // 落回下面的主界面。浮层容器是整窗大小的，这一条是「不挡主页」的关键。
         _root.Children.Add(_boardWindow);
-        _root.Children.Add(_tapLayer);
         _boardWindow.Children.Add(_board.Root);
         _board.Root.RenderTransform = _boardShift;
+
+        // 点气泡 = 画布里的芯片自己收到 Tapped，再回一句「哪条被点了」；这里负责发请求与收尾。
+        _board.BubbleTapped += OnBubbleTapped;
 
         BuildDock();
         _root.Children.Add(_dock);
@@ -160,8 +166,8 @@ internal sealed class DanmakuOverlay : IDisposable
         LayoutEverything();
 
         SetExpanded(false);
-        // 按钮要能点，就得让宿主把整块容器的命中测试打开；打开之后仍然只有控制条吃得到
-        // 鼠标（画布层 IsHitTestVisible=false、根节点没有背景）。
+        // 按钮要能点，就得让宿主把整块容器的命中测试打开；打开之后只有控制条和（展开时的）芯片
+        // 吃得到鼠标：根节点没有背景、画布也没有背景。
         context.SetHitTestVisible(true);
         _context.Log.Info($"弹幕按钮就位：{_width:0}×{_height:0}，贴在控制面板上方（右缘对齐）");
     }
@@ -193,10 +199,12 @@ internal sealed class DanmakuOverlay : IDisposable
         _historyButton.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         _inlineSend.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         _sendButton.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        if (!expanded)
+            CloseMentionPopup();
 
         _boardWindow.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        // 只有展开时才收点击（用于点气泡点赞）；收起后必须放行，否则会把主页的点击吃掉。
-        _tapLayer.IsHitTestVisible = expanded;
+        // 收起时画布层整块藏起来（Visibility=Collapsed 不参与命中测试），所以「非展开态点不到」这一条
+        // 由这里保证；展开后只有芯片自己接点击，空白处照旧穿透 —— 不再有整块透明的命中层。
 
         RefreshSendAvailability();
         LayoutEverything();
@@ -254,10 +262,34 @@ internal sealed class DanmakuOverlay : IDisposable
         _inlineSend.TextChanged += (_, _) => ScheduleMentionSearch();
         _inlineSend.KeyDown += async (_, args) =>
         {
-            if (args.Key is not Windows.System.VirtualKey.Enter)
-                return;
-            args.Handled = true;
-            await SendInlineAsync().ConfigureAwait(true);
+            // 候选框开着时：↑↓ 换选中、Enter 选中、Esc 只关弹框（站点 assets/danmaku-mentions.js:36）。
+            bool popupOpen = _mentionPopup is { IsOpen: true };
+            switch (args.Key)
+            {
+                case Windows.System.VirtualKey.Down when popupOpen:
+                    MoveMention(1);
+                    args.Handled = true;
+                    return;
+                case Windows.System.VirtualKey.Up when popupOpen:
+                    MoveMention(-1);
+                    args.Handled = true;
+                    return;
+                case Windows.System.VirtualKey.Escape when popupOpen:
+                    CloseMentionPopup();
+                    args.Handled = true;
+                    return;
+                case Windows.System.VirtualKey.Enter:
+                    args.Handled = true;
+                    if (popupOpen && _mentionIndex >= 0 && _mentionIndex < _mentionEntries.Count &&
+                        _mentionEntries[_mentionIndex].Available)
+                    {
+                        InsertMention(_mentionEntries[_mentionIndex]);
+                        return;
+                    }
+                    CloseMentionPopup();
+                    await SendInlineAsync().ConfigureAwait(true);
+                    return;
+            }
         };
 
         StyleDockButton(_sendButton, Text("pluginsDanmakuSend", "发送"));
@@ -281,8 +313,6 @@ internal sealed class DanmakuOverlay : IDisposable
         _dock.Background = _context.Brush("SurfaceBrush");
         _dock.BorderBrush = _context.Brush("LineBrush");
         AutomationProperties.SetAutomationId(_dock, "DanmakuDock");
-
-        _tapLayer.Tapped += OnTapLayerTapped;
 
         if (_dispatcher is not null)
         {
@@ -341,8 +371,6 @@ internal sealed class DanmakuOverlay : IDisposable
         _root.Height = _height;
         _boardWindow.Width = _width;
         _boardWindow.Height = _height;
-        _tapLayer.Width = _width;
-        _tapLayer.Height = _height;
 
         // 设计稿 → 浮层坐标：Stretch=Fill 的 Viewbox，横向纵向各一个比例。
         double scaleX = _width > 0 ? _width / StageWidth : 1;
@@ -472,34 +500,38 @@ internal sealed class DanmakuOverlay : IDisposable
     }
 
     /// <summary>
-    /// 展开时点弹幕区：问画布「这一点命中了哪条」，命中了就去点赞。
-    /// 画布自己是 IsHitTestVisible=false（那是"不挡主页"的前提），
-    /// 所以这里用一层透明 Border 收点击，再把坐标换算到画布坐标系。
+    /// 画布报告「这条芯片被点了」：发 <c>POST /api/danmaku/like</c>，成功就让画布把计数与反馈补上
+    /// （数字 +1、变粉、气泡减速、3 颗心上浮）—— 这就是站点 <c>likeMessage()</c> 那条链路
+    /// （<c>assets/danmaku.js:1449-1470</c>）。
     /// </summary>
-    private async void OnTapLayerTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs args)
+    private async void OnBubbleTapped(object? sender, DanmakuMessage message)
     {
-        if (_disposed || !_expanded || _actions is null)
+        if (_disposed || _actions is null)
             return;
 
         try
         {
-            var inRoot = args.GetPosition(_root);
-            // 画布被 _boardShift 平移过，得反算回画布自己的坐标。
-            var inBoard = _root.TransformToVisual(_board.Root).TransformPoint(inRoot);
-            // 这一行是"点击到底有没有到画布"的判据：有它 = 点到了；后面没有命中行 = 位置没落在气泡上。
-            _context.Log.Info(string.Format(CultureInfo.InvariantCulture,
-                "气泡点击：浮层 ({0:0},{1:0}) → 画布 ({2:0},{3:0})", inRoot.X, inRoot.Y, inBoard.X, inBoard.Y));
-            var hit = _board.HitTest(inBoard);
-            if (hit is null)
-            {
-                _context.Log.Info("气泡点击：这一点没有落在任何气泡上");
-                return;
-            }
-
-            _context.Log.Info($"点赞：命中弹幕 {hit.Id}");
-            var result = await _actions.LikeAsync(hit.Id).ConfigureAwait(true);
+            DanmakuLikeResult result = await _actions.LikeAsync(message.Id).ConfigureAwait(true);
             _context.Log.Info($"点赞结果：{result.Outcome}" +
-                (result.Count > 0 ? $"（{result.Count}）" : string.Empty));
+                              (result.Count > 0 ? $"（服务端计数 {result.Count}）" : string.Empty) +
+                              (result.Detail.Length > 0 ? $" · {result.Detail}" : string.Empty));
+
+            if (!result.Ok)
+                return;
+
+            // 画布自己算「在屏哪一条」并改 UI；计数以服务端为准，拿不到就用本地 +1。
+            int applied = _board.ApplyLike(message.Id, result.Count);
+            _context.Log.Info($"点赞落地：{message.Id} · 在屏补了 {applied} 条" +
+                              $"（计数 {(result.Count > 0 ? result.Count.ToString(CultureInfo.InvariantCulture) : "本地 +1")}、" +
+                              "已变粉、3 颗心上浮、气泡减速）");
+
+            // 这条如果同时挂在历史面板里，那边也一起改。
+            if (_historyVisuals.TryGetValue(message.Id, out DanmakuChip.ChipVisual? visual) && visual.Likes >= 0)
+            {
+                int next = result.Count > 0 ? result.Count : visual.Likes + 1;
+                visual.UpdateLike(next, liked: true);
+                _context.Log.Info($"点赞落地：历史面板同步 {message.Id} → ♥{next}");
+            }
         }
         catch (Exception error) when (error is InvalidOperationException or ArgumentException
                                           or System.Runtime.InteropServices.COMException)
@@ -525,52 +557,174 @@ internal sealed class DanmakuOverlay : IDisposable
         }
     }
 
+    /// <summary>
+    /// 浮层（不是整屏抽屉），挂在历史按钮正上方（站点 <c>assets/danmaku.css:215-247</c>）：
+    /// 列表高 <c>min(28rem, 可用高度)</c>、圆角 14、一次 50 条、倒序、无分页无筛选无搜索。
+    /// </summary>
     private Flyout BuildHistoryFlyout()
     {
-        var list = new StackPanel { Spacing = 4, MinWidth = 260, MaxWidth = 360 };
+        var list = new StackPanel { Spacing = 7 };
         var status = new TextBlock
         {
             FontSize = 11,
             Foreground = _context.Brush("MutedBrush"),
             TextWrapping = TextWrapping.Wrap,
         };
+        var scroll = new ScrollViewer
+        {
+            Content = list,
+            // 站点 28rem = 448px，圆角 14、内边距 .75rem；这里只借高度上限与滚动。
+            MaxHeight = 448,
+            MinWidth = 320,
+            MaxWidth = 400,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollMode = ScrollMode.Enabled,
+            HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        };
         var flyout = new Flyout
         {
             Placement = FlyoutPlacementMode.Top,
-            Content = new StackPanel { Spacing = 6, Children = { list, status } },
+            Content = new StackPanel { Spacing = 6, Children = { scroll, status } },
         };
 
         _historyList = list;
+        _historyScroll = scroll;
         _historyStatus = status;
-        status.Text = Text("pluginsDanmakuLoading", "读取中…");
+        status.Text = Text("pluginsDanmakuLoading", "正在读取历史弹幕…");
         return flyout;
     }
 
     private async void LoadHistoryAsync()
     {
-        var result = await _actions.GetHistoryAsync(12, _lifetime.Token).ConfigureAwait(true);
+        if (_disposed || _actions is null)
+            return;
+        if (_historyStatus is not null)
+            _historyStatus.Text = Text("pluginsDanmakuLoading", "正在读取历史弹幕…");
+
+        // 站点硬上限就是 50，没有分页、没有「加载更多」（assets/danmaku.js:59、587-591）。
+        DanmakuHistoryResult result = await _actions.GetHistoryAsync(DanmakuActions.MaxHistory, _lifetime.Token)
+            .ConfigureAwait(true);
         if (_disposed || _historyList is null || _historyStatus is null)
             return;
 
         _historyList.Children.Clear();
+        _historyVisuals.Clear();
         if (!result.Ok)
         {
             _historyStatus.Text = result.Detail;
             return;
         }
-        _historyStatus.Text = result.Messages.Count == 0
-            ? Text("pluginsDanmakuHistoryEmpty", "最近没有弹幕")
-            : Text("pluginsDanmakuHistoryHint", "最近 50 条里取 12 条");
-        foreach (var message in result.Messages.Take(12))
+
+        // GetHistoryAsync 给的就是「新的在前」（站点 2086-2088 的倒序），这里不再排一遍。
+        IReadOnlyList<DanmakuMessage> messages = result.Messages;
+        _historyStatus.Text = messages.Count == 0
+            ? Text("pluginsDanmakuHistoryEmpty", "还没有历史弹幕。")
+            : Text("pluginsDanmakuHistoryHint",
+                $"最近 {messages.Count} 条（倒序，一次最多 {DanmakuActions.MaxHistory} 条，无分页）");
+
+        Dictionary<string, (string Nickname, string Text)> quotes = BuildHistoryQuotes(messages);
+        DanmakuChip.ChipStyle style = HistoryStyle();
+        foreach (DanmakuMessage message in messages)
         {
-            _historyList.Children.Add(new TextBlock
+            string quote = message.ReplyTo.Length > 0
+                ? quotes.TryGetValue(message.ReplyTo, out (string Nickname, string Text) origin)
+                    ? $"{origin.Nickname}：{origin.Text}"
+                    : "引用回复（原弹幕不可用）"
+                : string.Empty;
+
+            DanmakuChip.ChipVisual visual = DanmakuChip.BuildHistoryItem(message,
+                DanmakuColors.Resolve(message), style, quote);
+            FrameworkElement item = visual.Root;
+            if (visual.Likeable)
             {
-                Text = message.Nickname.Length > 0 ? $"{message.Nickname}：{message.Text}" : message.Text,
-                FontSize = 12,
-                Foreground = _context.Brush("TextBrush"),
-                TextWrapping = TextWrapping.Wrap,
-            });
+                DanmakuMessage captured = message;
+                item.Tapped += (_, args) =>
+                {
+                    args.Handled = true;
+                    OnBubbleTapped(this, captured);
+                };
+            }
+            _historyList.Children.Add(item);
+            _historyVisuals[message.Id] = visual;
         }
+
+        _context.Log.Info($"历史面板：{messages.Count} 条（倒序、带头行 / 徽章 / 点赞数 / 引用行）" +
+                          (result.Partial ? " · partial=true" : string.Empty));
+        LogHistoryShape(messages);
+        // 最新的在最上面：每次打开都回顶（站点 mergeDrawerMessages 也按锚点纠正滚动位置）。
+        _historyScroll?.ChangeView(null, 0, null, disableAnimation: true);
+    }
+
+    /// <summary>把这一页历史里每条「有哪几段」汇成一行日志：真数据，能直接对账。</summary>
+    private void LogHistoryShape(IReadOnlyList<DanmakuMessage> messages)
+    {
+        int heads = 0;
+        int badges = 0;
+        int likes = 0;
+        int quotes = 0;
+        int ai = 0;
+        int anon = 0;
+        foreach (DanmakuChip.ChipVisual visual in _historyVisuals.Values)
+        {
+            if (visual.HasHead)
+                heads++;
+            if (visual.BadgeText.Length > 0)
+                badges++;
+            if (visual.Likes >= 0)
+                likes++;
+            if (visual.HasQuote)
+                quotes++;
+        }
+        foreach (DanmakuMessage message in messages)
+        {
+            if (message.IsAi)
+                ai++;
+            if (message.Nickname.Length == 0 && !message.Member && !message.Admin &&
+                message.Staff.Length == 0 && !message.Sponsor && !message.IsAi && !message.IsModeration)
+                anon++;
+        }
+        _context.Log.Info($"历史面板分段：{messages.Count} 条 · 带头行 {heads} · 带徽章 {badges} · " +
+                          $"带点赞数 {likes} · 带引用行 {quotes} · AI 条目 {ai} · 匿名条目 {anon}");
+    }
+
+
+    /// <summary>历史面板里 50 条的 id → 「谁说了什么」，用来拼引用行。</summary>
+    private static Dictionary<string, (string Nickname, string Text)> BuildHistoryQuotes(
+        IReadOnlyList<DanmakuMessage> messages)
+    {
+        var map = new Dictionary<string, (string Nickname, string Text)>(StringComparer.Ordinal);
+        foreach (DanmakuMessage message in messages)
+            map[message.Id] = (DanmakuChip.DisplayName(message), message.Text);
+        return map;
+    }
+
+    /// <summary>历史条目用的度量：字号跟设置走，头行按站点历史列表的 <c>.7rem</c>。</summary>
+    private DanmakuChip.ChipStyle HistoryStyle()
+    {
+        double fontSize = 15 * Math.Clamp(_context.Settings.GetNumber("fontScale", 100) / 100.0, 0.5, 2.0);
+        return new DanmakuChip.ChipStyle
+        {
+            FontSize = fontSize,
+            Surface = Microsoft.UI.Colors.Transparent,
+            Border = Microsoft.UI.Colors.Transparent,
+            ShowAvatars = _context.Settings.GetFlag(DanmakuCanvas.AvatarSettingKey, true),
+            ShowBadges = _context.Settings.GetFlag(DanmakuCanvas.BadgeSettingKey, true),
+            ShowLikes = _context.Settings.GetFlag(DanmakuCanvas.LikesSettingKey, true),
+            SquareCorners = CornerRadiusFor(1).TopLeft <= 0,
+            Origin = Origin(),
+            HeadFontOverride = 0.7 * 16 * (fontSize / 15),
+            Note = note => _context.Log.Info(note),
+        };
+    }
+
+    /// <summary>站点来源（<c>https://host/</c>），历史条目里的 AI 头像要用。</summary>
+    private string Origin()
+    {
+        string url = _context.Settings.Get("streamUrl", DanmakuSettings.DefaultStreamUrl).Trim();
+        return Uri.TryCreate(url, UriKind.Absolute, out Uri? parsed)
+            ? parsed.GetLeftPart(UriPartial.Authority) + "/"
+            : string.Empty;
     }
 
     // —— 发送（输入框常驻，回车或「发送」按钮都走这里） ——
@@ -608,72 +762,316 @@ internal sealed class DanmakuOverlay : IDisposable
         }
     }
 
-    /// <summary>输入框里打 <c>@</c>：300ms 去抖后问动作层要候选，点一条就补全。</summary>
+    /// <summary>
+    /// 输入框里打 <c>@</c> / <c>＠</c>：300ms 去抖后问动作层要候选（<c>assets/danmaku-mentions.js:46、430-444</c>）。
+    /// 候选为空 / 请求失败就当没发生，绝不卡住输入。
+    /// </summary>
     private void ScheduleMentionSearch()
     {
         if (_dispatcher is null || _mentionDebounce is null)
             return;
-        string text = _inlineSend.Text ?? string.Empty;
-        if (text.LastIndexOf('@') < 0)
+        if (MentionAnchor(_inlineSend.Text ?? string.Empty) < 0)
         {
-            _mentionFlyout?.Hide();
+            CloseMentionPopup();
             return;
         }
+
+        // @ 后面已经出现空白：这一处 @ 已经写完（例如刚选完候选插进来的尾空格），不要再搜。
+        string current = _inlineSend.Text ?? string.Empty;
+        int anchor = MentionAnchor(current);
+        string tail = current[(anchor + 1)..];
+        if (QueryLength(tail) < tail.Length)
+        {
+            CloseMentionPopup();
+            return;
+        }
+
         _mentionDebounce.Stop();
         _mentionDebounce.Start();
+    }
+
+    /// <summary>最后一个 <c>@</c> 或全角 <c>＠</c> 的位置；没有就是 -1。</summary>
+    private static int MentionAnchor(string text)
+    {
+        int ascii = text.LastIndexOf('@');
+        int wide = text.LastIndexOf('＠');
+        return Math.Max(ascii, wide);
+    }
+
+    /// <summary>查询词到空白为止（半角 / 全角空格都算）。</summary>
+    private static int QueryLength(string tail)
+    {
+        int end = 0;
+        while (end < tail.Length && tail[end] is not (' ' or '　'))
+            end++;
+        return end;
     }
 
     private async void OnMentionDebounceElapsed(DispatcherQueueTimer sender, object args)
     {
         string text = _inlineSend.Text ?? string.Empty;
-        int at = text.LastIndexOf('@');
-        if (at < 0)
-            return;
-        string query = text[(at + 1)..];
-        if (query.Contains(' ') || query.Length > 24)
+        int anchor = MentionAnchor(text);
+        if (anchor < 0)
             return;
 
-        var result = await _actions.SearchMentionsAsync(query, _lifetime.Token).ConfigureAwait(true);
-        if (_disposed || result.Outcome != DanmakuMentionsOutcome.Ok || result.Entries.Count == 0)
+        int length = QueryLength(text[(anchor + 1)..]);
+        string query = text.Substring(anchor + 1, length);
+        if (query.Length > 24 || _actions is null)
             return;
 
-        if (_mentionFlyout is null)
+        DanmakuMentionsResult result = await _actions.SearchMentionsAsync(query, _lifetime.Token)
+            .ConfigureAwait(true);
+        if (_disposed || result.Outcome is DanmakuMentionsOutcome.Superseded)
+            return;
+        if (result.Outcome is not DanmakuMentionsOutcome.Ok)
         {
-            _mentionList = new StackPanel { Spacing = 2, MinWidth = 200 };
-            _mentionFlyout = new Flyout
-            {
-                Placement = FlyoutPlacementMode.Top,
-                Content = _mentionList,
-            };
+            _context.Log.Info($"@ 补全：候选取不到（{result.Outcome}），不弹框");
+            CloseMentionPopup();
+            return;
         }
-        _mentionList!.Children.Clear();
-        foreach (var entry in result.Entries.Take(5))
-        {
-            var item = new Button
-            {
-                Content = entry.IsBot ? "@哦鲸鲸" : $"@{entry.Nickname}",
-                MinHeight = 26,
-                FontSize = 12,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                IsEnabled = entry.Available,
-            };
-            var captured = entry;
-            item.Click += (_, _) => InsertMention(captured);
-            _mentionList.Children.Add(item);
-        }
-        _mentionFlyout.ShowAt(_inlineSend);
+
+        _context.Log.Info($"@ 补全：「{query}」→ {result.Entries.Count} 个候选" +
+                          (result.Entries.Count == 0 ? "（弹一行「没有匹配」）" : string.Empty));
+        ShowMentionPopup(result.Entries);
     }
 
+    /// <summary>
+    /// 候选弹框：<c>role="listbox"</c> 那种列表，每行「头像 + 昵称」（<c>assets/danmaku-mentions.js:151、352-374</c>）。
+    /// 这里用 <see cref="Popup"/> 而不是 <see cref="Flyout"/>：Flyout 会把键盘焦点挪走，
+    /// ↑↓ 与 Enter 就落不到输入框上了。
+    /// </summary>
+    private void ShowMentionPopup(IReadOnlyList<DanmakuMention> entries)
+    {
+        if (entries.Count == 0)
+        {
+            ShowMentionEmpty();
+            return;
+        }
+
+        EnsureMentionPopup();
+        _mentionEntries = entries.ToList();
+        _mentionRows.Clear();
+        _mentionList!.Children.Clear();
+        for (int index = 0; index < _mentionEntries.Count; index++)
+        {
+            Border row = BuildMentionRow(index);
+            _mentionRows.Add(row);
+            _mentionList.Children.Add(row);
+        }
+
+        _mentionIndex = -1;
+        for (int index = 0; index < _mentionEntries.Count; index++)
+        {
+            if (!_mentionEntries[index].Available)
+                continue;
+            _mentionIndex = index;
+            break;
+        }
+        PaintMentionSelection();
+        PlaceMentionPopup(_mentionList);
+    }
+
+    private void ShowMentionEmpty()
+    {
+        EnsureMentionPopup();
+        _mentionEntries = [];
+        _mentionRows.Clear();
+        _mentionIndex = -1;
+        _mentionList!.Children.Clear();
+        _mentionList.Children.Add(new TextBlock
+        {
+            Text = Text("pluginsDanmakuMentionEmpty", "没有匹配"),
+            FontSize = 12,
+            Foreground = _context.Brush("MutedBrush"),
+            Margin = new Thickness(6, 4, 6, 4),
+        });
+        PlaceMentionPopup(_mentionList);
+    }
+
+    private void EnsureMentionPopup()
+    {
+        if (_mentionPopup is not null)
+            return;
+        _mentionList = new StackPanel { Spacing = 1, MinWidth = 180, MaxWidth = 280 };
+        var shell = new Border
+        {
+            Background = _context.Brush("SurfaceBrush"),
+            BorderBrush = _context.Brush("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = CornerRadiusFor(220),
+            Padding = new Thickness(2),
+            Child = _mentionList,
+        };
+        _mentionPopup = new Popup
+        {
+            // 不吃焦点：键盘始终留在输入框里。
+            IsLightDismissEnabled = false,
+            ShouldConstrainToRootBounds = true,
+            Child = shell,
+        };
+        AutomationProperties.SetAutomationId(_mentionPopup, "DanmakuMentionPopup");
+        AutomationProperties.SetName(shell, "@ 候选");
+    }
+
+    /// <summary>一行候选：头像（没有图就用昵称首字圆底）+ 昵称；机器人用 AI 那套蓝。</summary>
+    private Border BuildMentionRow(int index)
+    {
+        DanmakuMention entry = _mentionEntries[index];
+        (Windows.UI.Color ink, Windows.UI.Color border) = entry.IsBot
+            ? (DanmakuColors.AiBlue.Accent, DanmakuColors.AiBlue.Border)
+            : (Windows.UI.Color.FromArgb(255, 0xD8, 0xD0, 0xE7), _context.Brush("LineBrush") is SolidColorBrush line
+                ? line.Color
+                : Windows.UI.Color.FromArgb(255, 0x5A, 0x41, 0x58));
+
+        var avatar = new Grid
+        {
+            Width = 18,
+            Height = 18,
+            CornerRadius = new CornerRadius(9),
+            Background = new SolidColorBrush(entry.IsBot
+                ? Windows.UI.Color.FromArgb(255, 0x0D, 0x2B, 0x58)
+                : Windows.UI.Color.FromArgb(255, 0x5A, 0x41, 0x58)),
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = DanmakuChip.InitialOf(entry.Nickname),
+                    FontSize = 10,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0xF1, 0xE3)),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            },
+        };
+
+        var name = new TextBlock
+        {
+            Text = entry.Nickname,
+            FontSize = 12,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(entry.Available ? ink : Windows.UI.Color.FromArgb(140, ink.R, ink.G, ink.B)),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+
+        var row = new Border
+        {
+            CornerRadius = CornerRadiusFor(24),
+            Padding = new Thickness(5, 3, 8, 3),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderBrush = new SolidColorBrush(border),
+            BorderThickness = new Thickness(0),
+            Child = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = { avatar, name },
+            },
+        };
+        AutomationProperties.SetName(row, entry.Nickname);
+        AutomationProperties.SetHelpText(row, entry.Available ? "Enter 选中" : "这一位现在不能 @");
+
+        DanmakuMention captured = entry;
+        row.Tapped += (_, args) =>
+        {
+            args.Handled = true;
+            if (captured.Available)
+                InsertMention(captured);
+        };
+        return row;
+    }
+
+    /// <summary>↑↓ 换选中项；不动焦点，只换底色。</summary>
+    private void MoveMention(int delta)
+    {
+        if (_mentionEntries.Count == 0)
+            return;
+
+        int start = _mentionIndex;
+        for (int step = 0; step < _mentionEntries.Count; step++)
+        {
+            int next = ((_mentionIndex < 0 ? (delta > 0 ? -1 : 0) : _mentionIndex) + delta * (step + 1) + _mentionEntries.Count)
+                       % _mentionEntries.Count;
+            if (!_mentionEntries[next].Available)
+                continue;
+            _mentionIndex = next;
+            PaintMentionSelection();
+            _context.Log.Info($"@ 补全：选中第 {_mentionIndex + 1} 个候选「{_mentionEntries[_mentionIndex].Nickname}」");
+            return;
+        }
+        _mentionIndex = start;
+    }
+
+    private void PaintMentionSelection()
+    {
+        for (int index = 0; index < _mentionRows.Count; index++)
+        {
+            bool selected = index == _mentionIndex;
+            _mentionRows[index].Background = new SolidColorBrush(selected
+                ? Windows.UI.Color.FromArgb(60, 0x66, 0x9C, 0xFF)
+                : Microsoft.UI.Colors.Transparent);
+            _mentionRows[index].BorderThickness = new Thickness(selected ? 1 : 0);
+        }
+    }
+
+    /// <summary>贴着输入框的实际位置算（输入框会被钉进控制条里挪来挪去，不能写死）。</summary>
+    private void PlaceMentionPopup(FrameworkElement content)
+    {
+        if (_mentionPopup is null)
+            return;
+
+        content.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double height = Math.Max(24, content.DesiredSize.Height + 8);
+        try
+        {
+            _mentionPopup.XamlRoot = _root.XamlRoot;
+            Point inWindow = _inlineSend.TransformToVisual(null).TransformPoint(new Point(0, 0));
+            _mentionPopup.HorizontalOffset = Math.Max(0, inWindow.X);
+            _mentionPopup.VerticalOffset = Math.Max(0, inWindow.Y - height - 6);
+            _mentionPopup.IsOpen = true;
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException)
+        {
+            // 还没挂进可视树：这次就不弹了。
+            _context.Log.Info($"@ 补全：弹框定位失败（{error.GetType().Name}），本次不弹");
+        }
+    }
+
+    private void CloseMentionPopup()
+    {
+        _mentionIndex = -1;
+        _mentionEntries.Clear();
+        _mentionRows.Clear();
+        if (_mentionPopup is { IsOpen: true } popup)
+            popup.IsOpen = false;
+    }
+
+    /// <summary>
+    /// 选中候选：把 <c>@昵称 </c>（带尾部空格）插进输入框，uid 记进待发列表 ——
+    /// 站点是同一条规则（<c>assets/danmaku-mentions.js:453-461、586-592</c>），重复 @ 同一个人只记一次。
+    /// </summary>
     private void InsertMention(DanmakuMention mention)
     {
         string text = _inlineSend.Text ?? string.Empty;
-        int at = text.LastIndexOf('@');
-        if (at < 0)
+        int anchor = MentionAnchor(text);
+        if (anchor < 0)
+        {
+            CloseMentionPopup();
             return;
-        _inlineSend.Text = text[..at] + "@" + mention.Nickname + " ";
+        }
+
+        int cut = anchor + 1 + QueryLength(text[(anchor + 1)..]);
+        string rest = cut <= text.Length ? text[cut..] : string.Empty;
+        _inlineSend.Text = text[..anchor] + "@" + mention.Nickname + " " + rest;
         _inlineSend.SelectionStart = _inlineSend.Text.Length;
-        _pendingMentions.Add(mention.Uid);
-        _mentionFlyout?.Hide();
+
+        if (!_pendingMentions.Contains(mention.Uid))
+            _pendingMentions.Add(mention.Uid);
+        _context.Log.Info($"@ 补全：插入 @{mention.Nickname}（uid {mention.Uid}）· 待发 uid {_pendingMentions.Count} 个");
+        CloseMentionPopup();
     }
 
     /// <summary>
@@ -717,7 +1115,17 @@ internal sealed class DanmakuOverlay : IDisposable
         }
 
         _historyFlyout?.Hide();
-        _mentionFlyout?.Hide();
+        CloseMentionPopup();
+
+        try
+        {
+            _board.BubbleTapped -= OnBubbleTapped;
+        }
+        catch (Exception error) when (error is InvalidOperationException)
+        {
+            _ = error;
+        }
+        _historyVisuals.Clear();
 
         // 交还命中测试：宿主停用插件后，这块整窗容器不能再吃鼠标。
         _context.SetHitTestVisible(false);
