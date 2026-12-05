@@ -73,7 +73,7 @@
           CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260710003" />
     <!-- 插件契约。插件只引用这个程序集，不引用启动器。 -->
-    <ProjectReference Include="LauncherVI.PluginApi/LauncherVI.PluginApi.csproj" />
+    <ProjectReference Include="LauncherVI.PluginApi/LauncherVI.PluginApi.csproj" GlobalPropertiesToRemove="WindowsAppSDKSelfContained;LauncherSelfContained;PublishDir;RuntimeIdentifier;SelfContained;Platform" />
     <!-- 内置插件随主项目一起构建；只构建，不把它的输出当成程序集引用。 -->
     <ProjectReference Include="plugins/com.launcher.canvas/src/LauncherV.Canvas.csproj"
                       ReferenceOutputAssembly="false" Private="false" />
