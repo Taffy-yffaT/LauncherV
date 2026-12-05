@@ -317,6 +317,8 @@ internal sealed class PluginHostFacade : IPluginHost
 
     public IHostWindowState Window => _owner.Window;
 
+    public IPluginAccount Account => _owner.Account;
+
     internal event EventHandler<string>? RefreshRequested;
 
     public void RequestRefresh()

@@ -71,8 +71,9 @@ public sealed class DanmakuPlugin : ILauncherPlugin, IOverlaySurfaceProvider, IP
             _canvas = new DanmakuCanvas(context, settings);
 
             // 动作层：点赞 / 发送 / 历史 / @补全 全在它里面，allowSend 关着时一个请求都不发。
+            // 账号能力由宿主给：登录了就带身份发言，没登录 / 玩家关掉 useAccount 就照旧匿名。
             _actions = new DanmakuActions(context.Log, _host.Http, context.Settings,
-                () => _settings?.StreamUrl ?? DanmakuSettings.DefaultStreamUrl);
+                () => _settings?.StreamUrl ?? DanmakuSettings.DefaultStreamUrl, _host.Account);
 
             // 外壳：收起时只留一个「弹」按钮，点按展开、长按拖动，按钮就是出弹锚点。
             _overlay = new DanmakuOverlay(context, _canvas, _actions);

@@ -23,11 +23,15 @@ internal sealed class LauncherPluginHost
     // 禁用列表文件这次启动前是否存在：不存在 = 首次运行，默认把所有插件关掉。
     private bool _disabledListExisted;
     private readonly LauncherPluginServices _services;
+    private readonly PluginAccountService _account;
     private bool _started;
 
     internal LauncherPluginHost(LauncherPluginServices services)
     {
         _services = services;
+        // One instance for the whole session: a plugin may keep the reference it got in
+        // Initialize, so replacing the object later would silently stop its Changed event.
+        _account = new PluginAccountService();
         LoadDisabledList();
         LoadPreferences();
     }
@@ -41,6 +45,22 @@ internal sealed class LauncherPluginHost
 
     /// <summary>Window foreground / minimisation state handed to every plugin.</summary>
     internal IHostWindowState Window { get; set; } = new HostWindowState();
+
+    /// <summary>The account capability every plugin sees as <see cref="IPluginHost.Account"/>.</summary>
+    internal IPluginAccount Account => _account;
+
+    /// <summary>
+    /// The window points the capability at "where the current account lives". Called once,
+    /// before <see cref="Start"/>, so plugins can already read it from Initialize.
+    /// </summary>
+    internal void AttachAccount(Func<LauncherAccount?> current) => _account.SetSource(current);
+
+    /// <summary>
+    /// Tell the loaded plugins that the account switched (sign-in / sign-out / another
+    /// account). Only subscribers of <see cref="IPluginAccount.Changed"/> hear it, each one
+    /// isolated: a faulty handler must not stop the others, nor reach the account UI.
+    /// </summary>
+    internal void NotifyAccountChanged() => _account.Publish();
 
     internal IReadOnlyList<LoadedPlugin> Plugins => _plugins;
 

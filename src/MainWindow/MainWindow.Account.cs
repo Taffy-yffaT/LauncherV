@@ -198,6 +198,10 @@ public sealed partial class MainWindow
         PreferencesPane.SetAccountDetails(nickname, _account?.Username, _account?.Uid.ToString(CultureInfo.InvariantCulture),
             _accountAvatar, _signIn is not null, LauncherAccountClient.CanEditPreferences, _accountStatus);
         RequestAccountAvatarResample();
+
+        // 账号这一份状态也要到插件那里：登录完成、退出登录、换账号都在这里汇合，
+        // 插件订阅 IPluginAccount.Changed 就能回落到匿名或切到带身份发送。
+        _pluginHost?.NotifyAccountChanged();
     }
 
     private static byte[]? ReadAccountAvatar(string? data)

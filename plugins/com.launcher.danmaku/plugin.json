@@ -241,6 +241,24 @@
           "ja": "既定はオフ。オンにすると「送信」が使えます：この端末のネットワーク身元でゲストとして公開サイトに投稿します（サイト側は毎分 2 件まで）。ログイン不要、@哦鲸鲸 はゲストで 1 日 1 回。",
           "zh-Hant": "預設關閉。開啟後「傳送」入口才可用：以本機網路身分、訪客名義在公開站點發言（站點限 2 條/分鐘），不登入也能發，@哦鲸鲸 訪客每天 1 次。"
         }
+      },
+      {
+        "key": "useAccount",
+        "type": "bool",
+        "default": true,
+        "label": "使用启动器账号",
+        "labels": {
+          "zh-CN": "使用启动器账号",
+          "en": "Use launcher account",
+          "ja": "ランチャーのアカウントを使う",
+          "zh-Hant": "使用啟動器帳號"
+        },
+        "hints": {
+          "zh-CN": "默认开启。已登录时用启动器账号的身份发言，站点会显示你的昵称与徽章；关掉就强制匿名（未登录本来也是匿名，不受影响）。",
+          "en": "On by default. When signed in, send as the launcher account so the site shows your nickname and badge. Turn it off to force anonymous posting; signed-out play is always anonymous either way.",
+          "ja": "既定はオン。ログイン中はランチャーのアカウントで送信し、サイトにニックネームとバッジが表示されます。オフにすると常に匿名になります（未ログインなら元から匿名）。",
+          "zh-Hant": "預設開啟。已登入時用啟動器帳號的身分發言，站點會顯示你的暱稱與徽章；關掉就強制匿名（未登入本來也是匿名，不受影響）。"
+        }
       }
     ]
   }

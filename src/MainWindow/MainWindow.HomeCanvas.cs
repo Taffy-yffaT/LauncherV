@@ -38,6 +38,9 @@ public sealed partial class MainWindow
             Http = new PluginHttpAccess(),
             Window = _hostWindowState,
         };
+        // 账号能力要在 Start() 之前挂上：插件在 Initialize 里就会读 IPluginHost.Account。
+        // 这里只给「账号现在在哪」，登录 / 登出由 UpdateAccountDisplay 推一次变化通知。
+        _pluginHost.AttachAccount(() => _account);
         _pluginHost.CleanupRemoved();
         _pluginHost.Start();
         PreferencesPane.AttachPluginHost(_pluginHost);

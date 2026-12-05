@@ -126,6 +126,13 @@ public interface IPluginHost
     IHostWindowState Window { get; }
 
     /// <summary>
+    /// The player's website account. Read it at render time (it is cheap); it is never null,
+    /// and reports <see cref="IPluginAccount.SignedIn"/> = false while nobody is signed in,
+    /// so a plugin that only wants the account channel can ask and fall back to anonymous.
+    /// </summary>
+    IPluginAccount Account { get; }
+
+    /// <summary>
     /// Asks the host to re-render this plugin's widgets. The host coalesces calls, so a
     /// timer that ticks every second is fine.
     /// </summary>

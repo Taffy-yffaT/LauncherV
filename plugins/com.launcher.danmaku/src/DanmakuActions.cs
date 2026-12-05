@@ -33,6 +33,12 @@ internal sealed class DanmakuActions : IDisposable
     /// <summary>设置项：允许发送。默认 false —— 没显式打开就不发。</summary>
     internal const string SendSettingKey = "allowSend";
 
+    /// <summary>
+    /// 设置项：用启动器账号的身份发言。默认 true —— 登录了就带身份，但玩家可以在
+    /// 设置里关掉强制匿名（不想让自己的昵称出现在公开站点上）。
+    /// </summary>
+    internal const string UseAccountSettingKey = "useAccount";
+
     /// <summary>设置项：点赞用的客户端标识（32 位十六进制）。</summary>
     internal const string ClientIdSettingKey = "reactionClientId";
 
@@ -61,6 +67,8 @@ internal sealed class DanmakuActions : IDisposable
     private readonly IHttpAccess _http;
     private readonly IPluginSettings _store;
     private readonly Func<string> _streamUrl;
+    private readonly IPluginAccount? _account;
+    private readonly EventHandler? _accountChanged;
     private readonly object _gate = new();
     private readonly Queue<long> _likeStamps = new();
     private readonly HashSet<string> _likedIds = new(StringComparer.OrdinalIgnoreCase);
@@ -68,15 +76,59 @@ internal sealed class DanmakuActions : IDisposable
 
     private string? _clientId;
     private int _mentionGeneration;
+    private bool _accountFallbackLogged;
     private volatile bool _disposed;
 
-    internal DanmakuActions(IPluginLog log, IHttpAccess http, IPluginSettings store, Func<string> streamUrl)
+    internal DanmakuActions(IPluginLog log, IHttpAccess http, IPluginSettings store, Func<string> streamUrl,
+        IPluginAccount? account = null)
     {
         _log = log;
         _http = http;
         _store = store;
         _streamUrl = streamUrl;
+        _account = account;
+
+        // 账号换了（登录 / 退出 / 换人）要能跟着回落或切过去，而不是等下次挂载。
+        if (account is not null)
+        {
+            _accountChanged = (_, _) => LogAccountChannel("账号变化");
+            account.Changed += _accountChanged;
+        }
+        LogAccountChannel("账号通道");
     }
+
+    /// <summary>用账号身份发言的开关，每次现读设置（关掉 = 强制匿名，即使已登录）。</summary>
+    internal bool UseAccount => _store.GetFlag(UseAccountSettingKey, true);
+
+    /// <summary>这一次请求要不要带账号身份：登录了、且玩家没有关掉 <c>useAccount</c>。</summary>
+    internal bool AccountChannelActive => UseAccount && _account?.SignedIn == true;
+
+    /// <summary>
+    /// 记一行「这条通道现在走谁」。只写身份状态，令牌不存在这个类里 ——
+    /// <see cref="IPluginAccount"/> 根本没有返回令牌的成员。
+    /// </summary>
+    private void LogAccountChannel(string reason)
+    {
+        if (_account is null)
+        {
+            _log.Info($"{reason}：宿主没有提供账号能力，弹幕按匿名发送");
+            return;
+        }
+        if (!_account.SignedIn)
+        {
+            _log.Info($"{reason}：未登录 → 弹幕按匿名发送");
+            return;
+        }
+        if (!UseAccount)
+        {
+            _log.Info($"{reason}：已登录，但设置里 {UseAccountSettingKey} 关着 → 强制匿名");
+            return;
+        }
+        _log.Info($"{reason}：已登录（{_account.DisplayName}，徽章 {BadgeText()}） → 发送带账号身份");
+    }
+
+    private string BadgeText() =>
+        _account?.BadgeId is { Length: > 0 } badge ? badge : "无";
 
     /// <summary>
     /// 点赞用的客户端标识：32 位小写十六进制。第一次用的时候随机生成（加密 RNG）并立刻落盘，
@@ -247,10 +299,18 @@ internal sealed class DanmakuActions : IDisposable
             replyTo is { Length: > 0 } ? " · 引用 1 条" : string.Empty,
             _http.DescribeRoute()));
 
+        bool accountChannel = AccountChannelActive;
+        if (accountChannel)
+            _log.Info("账号通道：已带账号身份");
+        else if (_account?.SignedIn == true)
+            _log.Info($"账号通道：已登录但 {UseAccountSettingKey} 关着，按匿名发送");
+        else
+            _log.Info("账号通道：未登录，按匿名发送");
+
         bool retried = false;
         for (int attempt = 0; attempt < 2; attempt++)
         {
-            HttpReply nonceReply = await CallAsync(HttpMethod.Get, baseUrl + "/nonce", null, cancel)
+            HttpReply nonceReply = await CallAsync(HttpMethod.Get, baseUrl + "/nonce", null, cancel, accountChannel)
                 .ConfigureAwait(false);
             if (!nonceReply.Reached)
                 return Failure(DanmakuSendOutcome.Offline, nonceReply.Failure) with { Retried = retried };
@@ -278,7 +338,8 @@ internal sealed class DanmakuActions : IDisposable
                     writer.WriteString("replyTo", replyTo);
             });
 
-            HttpReply reply = await CallAsync(HttpMethod.Post, baseUrl, payload, cancel).ConfigureAwait(false);
+            HttpReply reply = await CallAsync(HttpMethod.Post, baseUrl, payload, cancel, accountChannel)
+                .ConfigureAwait(false);
             if (!reply.Reached)
                 return Failure(DanmakuSendOutcome.Offline, reply.Failure) with { Retried = retried };
 
@@ -289,7 +350,7 @@ internal sealed class DanmakuActions : IDisposable
                 continue;
             }
 
-            return InterpretSend(reply) with { Retried = retried };
+            return InterpretSend(reply, accountChannel) with { Retried = retried };
         }
 
         return Failure(DanmakuSendOutcome.StaleRequest, "nonce 连续失效（重试一次仍然失败）", "stale_request")
@@ -313,7 +374,7 @@ internal sealed class DanmakuActions : IDisposable
                 "复核编号不是 48 位十六进制");
 
         string payload = WriteJson(writer => writer.WriteString("token", reviewToken));
-        HttpReply reply = await CallAsync(HttpMethod.Post, BaseUrl + "/review", payload, cancel)
+        HttpReply reply = await CallAsync(HttpMethod.Post, BaseUrl + "/review", payload, cancel, AccountChannelActive)
             .ConfigureAwait(false);
         if (!reply.Reached)
             return new DanmakuReviewResult(false, string.Empty, null, string.Empty, 0, reply.Failure);
@@ -327,7 +388,7 @@ internal sealed class DanmakuActions : IDisposable
         return new DanmakuReviewResult(state.Length > 0, state, message, code, retryAfter, string.Empty);
     }
 
-    private DanmakuSendResult InterpretSend(HttpReply reply)
+    private DanmakuSendResult InterpretSend(HttpReply reply, bool usedAccount)
     {
         string code = ReadString(reply.Body, "code");
         switch (reply.Status)
@@ -344,11 +405,21 @@ internal sealed class DanmakuActions : IDisposable
                         ? $"（{ReadInt(reply.Body, "botReply", "retryAfter", 0)} 秒后可再问）"
                         : string.Empty));
 
+                // 服务端回执里带着身份标记（staff / member / sponsor / admin）就说明这条是以
+                // 账号身份发出去的：回执交给 UI 去画自己的徽章，这里只说有或没有。
+                string badge = IdentityBadgeOf(message);
+                if (badge.Length > 0)
+                    _log.Info($"服务端回执带账号身份：{badge}（自己的弹幕会按该身份显示）");
+                else if (usedAccount)
+                    _log.Warn("账号通道已带身份，但回执里没有身份标记：站点可能还按游客处理");
+
                 return new DanmakuSendResult(DanmakuSendOutcome.Sent, "已发布")
                 {
                     Message = message,
                     CooldownSeconds = reply.CooldownSeconds,
                     BotReplyStatus = botStatus,
+                    UsedAccount = usedAccount,
+                    AccountBadge = badge,
                 };
             }
             case 202:
@@ -578,7 +649,12 @@ internal sealed class DanmakuActions : IDisposable
 
     // ---------------------------------------------------------------- HTTP
 
-    private async Task<HttpReply> CallAsync(HttpMethod method, string url, string? json, CancellationToken cancel)
+    /// <summary>
+    /// 发一次请求。<paramref name="useAccount"/> 为真时先向宿主换一个「带身份」的客户端；
+    /// 换不到（未登录 / 拿不到令牌）就退回匿名客户端，行为与没有账号能力时完全一致。
+    /// </summary>
+    private async Task<HttpReply> CallAsync(HttpMethod method, string url, string? json, CancellationToken cancel,
+        bool useAccount = false)
     {
         if (_disposed)
             return new HttpReply(0, string.Empty, 0, 0, "动作层已关闭");
@@ -588,7 +664,18 @@ internal sealed class DanmakuActions : IDisposable
 
         try
         {
-            using HttpClient client = _http.CreateClient();
+            HttpClient? authorized = null;
+            if (useAccount && _account is not null)
+            {
+                authorized = _account.CreateAuthorizedClient();
+                if (authorized is null && !_accountFallbackLogged)
+                {
+                    _accountFallbackLogged = true;
+                    _log.Warn("账号通道：拿不到带账号身份的客户端（未登录 / 会话没有令牌），本次按匿名发送");
+                }
+            }
+
+            using HttpClient client = authorized ?? _http.CreateClient();
             using var request = new HttpRequestMessage(method, url);
             if (json is not null)
                 request.Content = new StringContent(json, Encoding.UTF8, "application/json");
@@ -785,11 +872,39 @@ internal sealed class DanmakuActions : IDisposable
         int retryAfter = 0) =>
         new(outcome, detail) { Code = code, RetryAfterSeconds = retryAfter };
 
+    /// <summary>
+    /// 回执里的身份标记。staff 是站点给的角色串（owner / admin / moderator），
+    /// 其余是布尔标记；都没有就是游客，返回空串。
+    /// </summary>
+    private static string IdentityBadgeOf(DanmakuMessage message)
+    {
+        if (message.Staff.Length > 0)
+            return message.Staff;
+        if (message.Admin)
+            return "admin";
+        if (message.Sponsor)
+            return "sponsor";
+        if (message.Member)
+            return "member";
+        return string.Empty;
+    }
+
     public void Dispose()
     {
         if (_disposed)
             return;
         _disposed = true;
+        if (_account is not null && _accountChanged is not null)
+        {
+            try
+            {
+                _account.Changed -= _accountChanged;
+            }
+            catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException)
+            {
+                // 宿主已经拆掉了：订阅源没了，不摘也不会有泄漏。
+            }
+        }
         lock (_gate)
         {
             _likeStamps.Clear();
@@ -908,6 +1023,15 @@ internal sealed record DanmakuSendResult(DanmakuSendOutcome Outcome, string Deta
 
     /// <summary>201 里 <c>botReply.status</c>：<c>busy</c> / <c>unavailable</c> / <c>cooldown</c>，空 = 没提哦鲸鲸。</summary>
     internal string BotReplyStatus { get; init; } = string.Empty;
+
+    /// <summary>这条是不是走账号通道发出去的（设置 <c>useAccount</c> 开着且已登录）。</summary>
+    internal bool UsedAccount { get; init; }
+
+    /// <summary>
+    /// 回执里的身份标记（<c>owner</c> / <c>admin</c> / <c>moderator</c> / <c>member</c> / <c>sponsor</c>），
+    /// 空 = 游客身份。UI 用它在自己的弹幕名称旁画徽章。
+    /// </summary>
+    internal string AccountBadge { get; init; } = string.Empty;
 
     /// <summary>是不是因为 409 重新取过 nonce。</summary>
     internal bool Retried { get; init; }
